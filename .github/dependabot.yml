@@ -1,0 +1,17 @@
+# Dependabot keeps two things current, weekly: the workflows' pinned actions (each a commit, its version beside it)
+# and the Gradle plugins and libraries. (Security updates are on separately, in the repository's settings.)
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      # One pull request for the lot, so CI checks them together (the Android and Kotlin plugins move in step).
+      gradle:
+        patterns: ["*"]
+        update-types: [minor, patch]

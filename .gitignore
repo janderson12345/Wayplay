@@ -1,0 +1,18 @@
+.gradle/
+build/
+app/build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+captures/
+.cxx/
+.DS_Store
+
+# Never commit builds or signing keys.
+*.apk
+*.aab
+*.jks
+*.keystore
+*.p12
+keystore.properties

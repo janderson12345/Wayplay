@@ -1,0 +1,8 @@
+#!/bin/sh
+# Before a push: CI's steps (.github/workflows/ci.yml), so a push doesn't fail on GitHub for something a local run
+# would have caught. Needs the Android SDK (Android Studio sets it up). Turned on with:
+#   git config core.hooksPath .githooks
+set -e
+echo "pre-push: build, lint and unit tests"
+./gradlew --console=plain --quiet assembleDebug lintDebug testDebugUnitTest
+echo "pre-push: all passed"

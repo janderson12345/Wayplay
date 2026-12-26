@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# (Its jobs only read the repository, but for send-libraries.)
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# (Actions pinned to the commit of their release, the version beside it: a tag moved later changes nothing here.)
+jobs:
+  gradle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # assembleDebug: it compiles and packages. lintDebug: Android's own checks (permissions, API levels, security).
+        # testDebugUnitTest: the unit tests (none yet).
+        # bundleRelease: the bundle Google Play takes still builds.
+        task: [assembleDebug, lintDebug, testDebugUnitTest, bundleRelease]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The wrapper jar is a program run before anything else: only the one Gradle published (9.9.4's) is let through.
+      # When the wrapper is updated, take the new sum from https://gradle.org/release-checksums/.
+      - run: echo "621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8  gradle/wrapper/gradle-wrapper.jar" | sha256sum --check
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+      # (The runner has the Android SDK, its licences accepted.)
+      - run: ./gradlew --no-daemon --console=plain ${{ matrix.task }}
+
+  # Tells GitHub which libraries the app contains, with the ones they bring along, so Dependabot can warn about
+  # them: by itself it doesn't see Gradle's. Gradle, and what it downloads, runs in a job that can only read.
+  libraries:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: |
+          set -o pipefail
+          ./gradlew --no-daemon --console=plain -q :app:dependencies --configuration releaseRuntimeClasspath |
+            python3 .github/libraries.py > libraries.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: libraries
+          path: libraries.json
+          retention-days: 1
+
+  # The one job that may write: it only sends that list on.
+  send-libraries:
+    needs: libraries
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: libraries
+      - run: gh api "repos/$GITHUB_REPOSITORY/dependency-graph/snapshots" --input libraries.json --silent
+        env:
+          GH_TOKEN: ${{ github.token }}
