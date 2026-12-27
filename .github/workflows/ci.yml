@@ -22,7 +22,7 @@ jobs:
       fail-fast: false
       matrix:
         # assembleDebug: it compiles and packages. lintDebug: Android's own checks (permissions, API levels, security).
-        # testDebugUnitTest: the unit tests (none yet).
+        # testDebugUnitTest: talking to Jellyfin and Plex servers, and which addresses are let through.
         # bundleRelease: the bundle Google Play takes still builds.
         task: [assembleDebug, lintDebug, testDebugUnitTest, bundleRelease]
     steps:

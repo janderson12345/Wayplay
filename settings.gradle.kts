@@ -11,5 +11,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "YouTubePlayer"
+rootProject.name = "Wayplay"
 include(":app")

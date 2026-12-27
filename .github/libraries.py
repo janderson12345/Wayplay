@@ -33,7 +33,7 @@ json.dump({
     "sha": env["GITHUB_SHA"],
     "ref": env["GITHUB_REF"],
     "job": {"id": env["GITHUB_RUN_ID"], "correlator": "ci-libraries"},
-    "detector": {"name": "youtube-player-libraries", "version": "1", "url": f"https://github.com/{env['GITHUB_REPOSITORY']}"},
+    "detector": {"name": "video-player-libraries", "version": "1", "url": f"https://github.com/{env['GITHUB_REPOSITORY']}"},
     "scanned": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     "manifests": {"app": {"name": "app", "file": {"source_location": "app/build.gradle.kts"}, "resolved": found}},
 }, sys.stdout)

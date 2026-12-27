@@ -1,29 +1,54 @@
-# YouTube Player
+# Wayplay
 
-An Android app, in Kotlin, for watching YouTube on the Android Auto screen while parked.
+An Android app, in Kotlin, that shows an OpenStreetMap map of where you are on Android Auto, and plays the films and
+shows on your own Plex and Jellyfin servers, on the phone and on the Android Auto screen while parked.
 
-**Status:** the project is set up and builds. It shows an empty screen; there is no player yet.
+## What it does
 
-## Plan
+- **Map on Android Auto:** an OpenStreetMap map centered on the phone's location, registered with Android Auto as a
+  navigation app. Pan, pinch or double-tap to zoom, zoom buttons and recenter. It asks for location permission on the
+  car screen, or in the phone app when Android won't show the prompt from the car; the map picks it up as soon as it is
+  granted.
+- **Two windows, switched by motion:** while the car is moving, the map fills the car screen. Once the phone has been
+  still for a few seconds, the car screen switches to the video side: the library on the head unit when nothing is
+  loaded (servers, what was left halfway, folders and films, with posters), or the film already loaded shown over the
+  map surface. A button on the video window reopens the library to choose another film. If the car starts moving, the
+  location goes missing or stale, or location permission is turned off, the map comes straight back and the video
+  pauses; stopping brings the video back and it carries on. A film started on the phone shows in the same window.
+- **Phone launch:** Wayplay opens the library directly when one server is saved. Back returns to server management.
+  With zero or multiple servers the phone opens the server picker. Android Auto has a single Wayplay entry.
+- **Signing in** is by code, so no password is typed in the app: Quick Connect for Jellyfin, plex.tv/link for Plex.
+- **Library:** what was left halfway, then the film and series libraries, with posters.
+- **Player:** ExoPlayer, full screen, with subtitles, the next episode, and the place kept on the server.
+  With the app off the screen the sound goes on, with its buttons among the notifications; Back stops it.
+  A file the phone can play comes as it is; otherwise the server converts it. At most 8 Mbps, about 3.5 GB an hour.
 
-1. Basic Kotlin project. *Done.*
-2. Choose how to play the video (see below) and add it.
-3. The screen: the video, with play and pause, fitting any car screen shape.
-4. Load and play a video.
-5. Full screen.
-6. Try it in Android Auto: first the Desktop Head Unit, then the car.
+## Good to know
 
-## Limits to design around (checked December 2026)
+- **Parked playback:** The car library can appear during the initial location check. Video waits for fresh
+  location fixes below about 5 km/h for a few seconds. Movement or loss of location pauses playback and
+  returns to the map. Media cards use still server artwork, falling back to the app icon.
+- **The map needs location and internet.** Without location permission the map still shows, but not where you are.
+  Map tiles come from OpenStreetMap's public tile servers as you drive and are cached in the app's folders; the map
+  credits OpenStreetMap on screen.
+- **Android Auto and video apps:** Google's pages list [games as the only parked category](https://developer.android.com/training/cars/parked/auto),
+  with [video in beta](https://developer.android.com/training/cars/parked/video). In the Desktop Head Unit, with a phone
+  on Android 17, the app is listed and plays. In a real car it's untested, and may need installing from Google Play.
+- **Plain http only at home.** `Address.kt` refuses it for internet addresses, and Plex servers are only reached
+  over https. The sign-ins are kept in the app's private storage and left out of backups.
+- **Removing a Plex server** only takes it off the app. To end the sign-in too: plex.tv > Authorized Devices.
 
-- **ExoPlayer can't play a YouTube link.** It needs the address of a video stream, and YouTube only gives out web
-  pages. Digging the stream out breaks [YouTube's developer policies](https://developers.google.com/youtube/terms/developer-policies)
-  (no scraping, no undocumented APIs). The allowed way is YouTube's own embedded player in a WebView. ExoPlayer
-  is right for videos we host or own.
-- **Android Auto doesn't officially take video apps yet.** Parked apps need Android 15 or higher on the phone, and
-  [games are the only category supported](https://developer.android.com/training/cars/parked/auto).
-  [Video is in beta](https://developer.android.com/training/cars/parked/video), for partners Google picks.
-  The app declares itself to Android Auto, but whether a car lists it is untested.
-- **Parked only.** Video has to stop when the car moves.
+## The code
+
+`Source.kt` is what the screens know of a server; `Jellyfin.kt` and `Plex.kt` implement it. `Servers.kt` keeps the
+servers added. `CustomAutoService.kt` owns the one player; `PlayerActivity.kt` is its screen.
+
+For the map, `MapCarAppService.kt` is Android Auto's way in; `MapSession.kt` keeps the surface and location alive
+across screens and asks for location permission; `MapScreen.kt` switches between the map, video and library windows
+and adds the map's pan, recenter, zoom and library buttons; `CarLibrary.kt` is the head unit's server, folder and
+film browser; `MapLocationTracker.kt` reads the phone's location; and `MapSurfaceRenderer.kt` draws the osmdroid map
+on the car's surface, starts the chosen film in `CustomAutoService` and switches the surface to the player's video
+while `ParkedVideoGate.kt` says the car is safely parked.
 
 ## Build
 
