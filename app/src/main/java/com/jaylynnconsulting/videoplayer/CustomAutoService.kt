@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.OptIn
+import androidx.core.graphics.scale
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.net.toUri
 import androidx.media3.common.AudioAttributes
@@ -20,7 +21,9 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.inspector.frame.FrameExtractor
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSession.MediaItemsWithStartPosition
@@ -37,9 +40,14 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executor
 
 /**
  * Owns the app's only player, so the sound can go on when the player's screen is gone. [PlayerActivity] connects to it
@@ -54,6 +62,7 @@ class CustomAutoService : MediaSessionService() {
     private var work: Job? = null
     private var session: MediaSession? = null
     private lateinit var player: ExoPlayer
+    private lateinit var mediaSourceFactory: DefaultMediaSourceFactory
     private var isMotionPosterCaptureEnabled = false
 	@Volatile private var isCarConnected = false
 	@Volatile private var isVideoScreenVisible = true
@@ -74,8 +83,6 @@ class CustomAutoService : MediaSessionService() {
     /** The server playing now, and its address. (Read by the player's loading threads.) */
     @Volatile private var signIn: Pair<String, Source>? = null
 
-	/** Optional: supplies a JPEG/PNG of the current video frame (from PlayerActivity). */
-	@Volatile var frameCaptor: (suspend () -> ByteArray?)? = null
 	private var snapshotJob: Job? = null
 
     override fun onCreate() {
@@ -88,8 +95,9 @@ class CustomAutoService : MediaSessionService() {
             val (base, api) = signIn ?: return@Factory spec
             if (spec.uri.toString().startsWith("$base/")) spec.withAdditionalHeaders(api.headers) else spec
         }
+        mediaSourceFactory = DefaultMediaSourceFactory(source)
         player = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(source))
+            .setMediaSourceFactory(mediaSourceFactory)
             // (True: it waits for calls and other apps that take the sound.)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             .setHandleAudioBecomingNoisy(true)
@@ -260,11 +268,11 @@ class CustomAutoService : MediaSessionService() {
 
 	private fun setMotionPosterCaptureEnabled(enabled: Boolean) {
 		if (isMotionPosterCaptureEnabled == enabled) {
-			Log.d(TAG, "Motion poster capture state unchanged: enabled=$enabled, player=${player.playbackStateName()}, frameCaptor=${frameCaptor != null}")
+			Log.d(TAG, "Motion poster capture state unchanged: enabled=$enabled, player=${player.playbackStateName()}")
 			return
 		}
 		isMotionPosterCaptureEnabled = enabled
-		Log.i(TAG, "Motion poster capture state changed: enabled=$enabled, player=${player.playbackStateName()}, playing=${player.isPlaying}, carConnected=$isCarConnected, videoScreenVisible=$isVideoScreenVisible, frameCaptor=${frameCaptor != null}")
+		Log.i(TAG, "Motion poster capture state changed: enabled=$enabled, player=${player.playbackStateName()}, playing=${player.isPlaying}, carConnected=$isCarConnected, videoScreenVisible=$isVideoScreenVisible")
 		if (enabled) startSnapshotLoop() else {
 			stopSnapshotLoop()
 			player.currentMediaItem.playing()?.let { updateSessionArtwork(it, useCarPoster = isCarConnected) }
@@ -273,39 +281,93 @@ class CustomAutoService : MediaSessionService() {
 
 	private fun startSnapshotLoop() {
 		snapshotJob?.cancel()
-		Log.i(TAG, "Starting motion snapshot loop: captureEveryMs=$SNAPSHOT_CAPTURE_INTERVAL_MS, artworkEveryMs=$SNAPSHOT_ARTWORK_INTERVAL_MS, frameCaptor=${frameCaptor != null}, player=${player.playbackStateName()}, playing=${player.isPlaying}")
+		Log.i(TAG, "Starting motion snapshot loop: captureEveryMs=$SNAPSHOT_CAPTURE_INTERVAL_MS, player=${player.playbackStateName()}, playing=${player.isPlaying}")
 		snapshotJob = scope.launch {
-			var lastArtworkUpdateMs = 0L
+			var extractor: FrameExtractor? = null
+			var extractorMediaId: String? = null
 			var captureNumber = 0
-			while (isActive && isMotionPosterCaptureEnabled) {
-				captureNumber++
-				val captureStartedMs = SystemClock.elapsedRealtime()
-				val frame = try {
-					frameCaptor?.invoke()
-				} catch (e: CancellationException) {
-					throw e
-				} catch (e: Exception) {
-					Log.e(TAG, "Motion snapshot #$captureNumber threw ${e.javaClass.simpleName}", e)
-					null
-				}
-				val now = SystemClock.elapsedRealtime()
-				Log.i(TAG, "Motion snapshot #$captureNumber: result=${if (frame == null) "null" else "${frame.size} bytes"}, tookMs=${now - captureStartedMs}, frameCaptor=${frameCaptor != null}, player=${player.playbackStateName()}, playing=${player.isPlaying}")
-				if (frame != null && now - lastArtworkUpdateMs >= SNAPSHOT_ARTWORK_INTERVAL_MS) {
-					val playing = player.currentMediaItem.playing()
-					if (playing == null) {
-						Log.w(TAG, "Motion snapshot #$captureNumber not applied: current media item has no Playing tag; item=${player.currentMediaItem?.mediaId}, index=${player.currentMediaItemIndex}")
-					} else {
-						Log.i(TAG, "Applying motion snapshot #$captureNumber to item=${playing.item.id}, title=${playing.item.name}")
-						updateArtworkBytes(playing, frame)
-						lastArtworkUpdateMs = now
+			try {
+				while (isActive && isMotionPosterCaptureEnabled) {
+					captureNumber++
+					val captureStartedMs = SystemClock.elapsedRealtime()
+					val currentItem = player.currentMediaItem
+					val frame = try {
+						if (currentItem == null) null else {
+							if (extractorMediaId != currentItem.mediaId) {
+								extractor?.close()
+								extractor = FrameExtractor.Builder(this@CustomAutoService, currentItem)
+									.setMediaSourceFactory(mediaSourceFactory)
+									.setSeekParameters(SeekParameters.CLOSEST_SYNC)
+									.build()
+								extractorMediaId = currentItem.mediaId
+							}
+							captureCurrentVideoFrame(checkNotNull(extractor), player.currentPosition)
+						}
+					} catch (e: CancellationException) {
+						throw e
+					} catch (e: Exception) {
+						Log.e(TAG, "Motion snapshot #$captureNumber threw ${e.javaClass.simpleName}", e)
+						null
 					}
-				} else if (frame != null) {
-					Log.d(TAG, "Motion snapshot #$captureNumber captured but artwork interval has not elapsed: remainingMs=${SNAPSHOT_ARTWORK_INTERVAL_MS - (now - lastArtworkUpdateMs)}")
+					val now = SystemClock.elapsedRealtime()
+					Log.i(TAG, "Motion snapshot #$captureNumber: result=${if (frame == null) "null" else "${frame.size} bytes"}, tookMs=${now - captureStartedMs}, player=${player.playbackStateName()}, playing=${player.isPlaying}")
+					if (frame != null) {
+						val playing = player.currentMediaItem.playing()
+						if (playing == null) {
+							Log.w(TAG, "Motion snapshot #$captureNumber not applied: current media item has no Playing tag; item=${player.currentMediaItem?.mediaId}, index=${player.currentMediaItemIndex}")
+						} else {
+							Log.i(TAG, "Applying motion snapshot #$captureNumber to item=${playing.item.id}, title=${playing.item.name}")
+							updateArtworkBytes(playing, frame)
+						}
+					}
+					delay(SNAPSHOT_CAPTURE_INTERVAL_MS)
 				}
-				delay(SNAPSHOT_CAPTURE_INTERVAL_MS)
+			} finally {
+				extractor?.close()
 			}
 			Log.i(TAG, "Motion snapshot loop ended: active=$isActive, enabled=$isMotionPosterCaptureEnabled")
 		}
+	}
+
+	private suspend fun captureCurrentVideoFrame(extractor: FrameExtractor, positionMs: Long): ByteArray {
+		val bitmap = extractor.getFrame(positionMs).awaitResult().bitmap
+		try {
+			return withContext(Dispatchers.Default) {
+				val scale = minOf(480f / bitmap.width, 480f / bitmap.height, 1f)
+				val output = if (scale < 1f) {
+					bitmap.scale(
+						(bitmap.width * scale).toInt().coerceAtLeast(1),
+						(bitmap.height * scale).toInt().coerceAtLeast(1),
+						true,
+					)
+				} else bitmap
+				try {
+					ByteArrayOutputStream().use { out ->
+						output.compress(Bitmap.CompressFormat.JPEG, 70, out)
+						out.toByteArray()
+					}
+				} finally {
+					if (output !== bitmap) output.recycle()
+				}
+			}
+		} finally {
+			bitmap.recycle()
+		}
+	}
+
+	private suspend fun <T> ListenableFuture<T>.awaitResult(): T = suspendCancellableCoroutine { continuation ->
+		addListener({
+			if (continuation.isActive) {
+				try {
+					continuation.resume(get())
+				} catch (e: ExecutionException) {
+					continuation.resumeWithException(e.cause ?: e)
+				} catch (e: Exception) {
+					continuation.resumeWithException(e)
+				}
+			}
+		}, Executor { it.run() })
+		continuation.invokeOnCancellation { cancel(true) }
 	}
 
 	private fun stopSnapshotLoop() {
@@ -380,8 +442,7 @@ class CustomAutoService : MediaSessionService() {
         const val MESSAGE = "message"
 
         private const val MAX_POSTER = 300 * 1024
-		private const val SNAPSHOT_CAPTURE_INTERVAL_MS = 500L
-		private const val SNAPSHOT_ARTWORK_INTERVAL_MS = 1_000L
+		private const val SNAPSHOT_CAPTURE_INTERVAL_MS = 10_000L
 
         private val codecs by lazy {
             val types = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos

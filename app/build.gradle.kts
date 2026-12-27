@@ -37,6 +37,7 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-hls:1.11.2")   // what the server converts comes this way
     implementation("androidx.media3:media3-session:1.11.2")
     implementation("androidx.media3:media3-ui:1.11.2")
+    implementation("androidx.media3:media3-inspector-frame:1.11.2")
     implementation("androidx.media:media:1.8.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 
