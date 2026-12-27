@@ -440,7 +440,7 @@ class CustomAutoService : MediaSessionService() {
         const val MESSAGE = "message"
 
         private const val MAX_POSTER = 300 * 1024
-		private const val SNAPSHOT_CAPTURE_INTERVAL_MS = 10_000L
+		private const val SNAPSHOT_CAPTURE_INTERVAL_MS = 500L
 
         private val codecs by lazy {
             val types = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
