@@ -30,8 +30,7 @@ import android.support.v4.media.session.MediaSessionCompat
  */
 @OptIn(markerClass = [ExperimentalCarApi::class])
 class DrivingModeCarAppService : CarAppService() {
-
-    private var loggedSpeedCallback = false
+    private var speedCallbackCount = 0
 
     override fun createHostValidator(): HostValidator =
         if (BuildConfig.DEBUG) {
@@ -106,15 +105,20 @@ class DrivingModeCarAppService : CarAppService() {
             val rawValue = speed.rawSpeedMetersPerSecond
             val isMoving = rawValue.status == CarValue.STATUS_SUCCESS &&
                 (rawValue.value ?: 0f) > 0.5f
-            if (!loggedSpeedCallback) {
-                Log.i(TAG, "First vehicle speed callback: status=${rawValue.status}, speed=${rawValue.value} m/s")
-                loggedSpeedCallback = true
+            speedCallbackCount++
+            val service = CustomAutoService.instance
+            Log.i(TAG, "Vehicle speed callback #$speedCallbackCount: status=${rawValue.status}, speed=${rawValue.value} m/s, moving=$isMoving, mediaService=${service != null}")
+            if (service == null) {
+                Log.w(TAG, "Speed callback #$speedCallbackCount received with no CustomAutoService instance")
+            } else {
+                service.setDrivingMode(isMoving)
             }
-            CustomAutoService.instance?.setDrivingMode(isMoving)
         }
 
         try {
+            Log.i(TAG, "Registering vehicle speed listener")
             carInfo.addSpeedListener(ContextCompat.getMainExecutor(carContext), listener)
+            Log.i(TAG, "Vehicle speed listener registered")
         } catch (e: SecurityException) {
             Log.e(TAG, "Android Auto denied vehicle speed access", e)
         } catch (e: IllegalStateException) {

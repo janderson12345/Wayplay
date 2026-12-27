@@ -56,7 +56,6 @@ class CustomAutoService : MediaSessionService() {
     private lateinit var player: ExoPlayer
     private var isDrivingMode = false
 	@Volatile private var isCarConnected = false
-	private var snapshotDiagnosticLogged = false
 	private var carConnection: CarConnection? = null
 	private val carConnectionObserver = Observer<Int> { type ->
 		// PROJECTION = phone → Android Auto, NATIVE = AAOS
@@ -80,6 +79,7 @@ class CustomAutoService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
+        Log.i(TAG, "Media service created")
         carConnection = CarConnection(applicationContext)
         instance = this
         // The sign-in goes along to that server only, also when a playlist names another.
@@ -112,6 +112,7 @@ class CustomAutoService : MediaSessionService() {
 	fun platformSessionToken(): android.media.session.MediaSession.Token? = session?.platformToken
 
     override fun onDestroy() {
+        Log.i(TAG, "Media service destroyed; driving=$isDrivingMode, carConnected=$isCarConnected")
         scope.cancel()
         report(Moment.STOP)
         session?.release()
@@ -247,9 +248,12 @@ class CustomAutoService : MediaSessionService() {
 
     /** Call this method when driving mode is detected */
 	fun setDrivingMode(isDriving: Boolean) {
-		if (isDrivingMode == isDriving) return
+		if (isDrivingMode == isDriving) {
+			Log.d(TAG, "Driving mode callback unchanged: driving=$isDriving, player=${player.playbackStateName()}, frameCaptor=${frameCaptor != null}")
+			return
+		}
 		isDrivingMode = isDriving
-		Log.i(TAG, "Driving mode changed: $isDriving")
+		Log.i(TAG, "Driving mode changed: driving=$isDriving, player=${player.playbackStateName()}, playing=${player.isPlaying}, carConnected=$isCarConnected, frameCaptor=${frameCaptor != null}")
 		if (isDriving) startSnapshotLoop() else {
 			stopSnapshotLoop()
 			player.currentMediaItem.playing()?.let { updateSessionArtwork(it, useCarPoster = isCarConnected) }
@@ -258,39 +262,53 @@ class CustomAutoService : MediaSessionService() {
 
 	private fun startSnapshotLoop() {
 		snapshotJob?.cancel()
-		snapshotDiagnosticLogged = false
+		Log.i(TAG, "Starting motion snapshot loop: captureEveryMs=$SNAPSHOT_CAPTURE_INTERVAL_MS, artworkEveryMs=$SNAPSHOT_ARTWORK_INTERVAL_MS, frameCaptor=${frameCaptor != null}, player=${player.playbackStateName()}, playing=${player.isPlaying}")
 		snapshotJob = scope.launch {
 			var lastArtworkUpdateMs = 0L
+			var captureNumber = 0
 			while (isActive && isDrivingMode) {
+				captureNumber++
+				val captureStartedMs = SystemClock.elapsedRealtime()
 				val frame = try {
 					frameCaptor?.invoke()
 				} catch (e: CancellationException) {
 					throw e
-				} catch (_: Exception) {
+				} catch (e: Exception) {
+					Log.e(TAG, "Motion snapshot #$captureNumber threw ${e.javaClass.simpleName}", e)
 					null
 				}
-				if (!snapshotDiagnosticLogged) {
-					Log.i(TAG, "First motion snapshot: ${frame?.size ?: 0} bytes; zero means poster fallback")
-					snapshotDiagnosticLogged = true
-				}
 				val now = SystemClock.elapsedRealtime()
+				Log.i(TAG, "Motion snapshot #$captureNumber: result=${if (frame == null) "null" else "${frame.size} bytes"}, tookMs=${now - captureStartedMs}, frameCaptor=${frameCaptor != null}, player=${player.playbackStateName()}, playing=${player.isPlaying}")
 				if (frame != null && now - lastArtworkUpdateMs >= SNAPSHOT_ARTWORK_INTERVAL_MS) {
-					player.currentMediaItem.playing()?.let { playing -> updateArtworkBytes(playing, frame) }
-					lastArtworkUpdateMs = now
+					val playing = player.currentMediaItem.playing()
+					if (playing == null) {
+						Log.w(TAG, "Motion snapshot #$captureNumber not applied: current media item has no Playing tag; item=${player.currentMediaItem?.mediaId}, index=${player.currentMediaItemIndex}")
+					} else {
+						Log.i(TAG, "Applying motion snapshot #$captureNumber to item=${playing.item.id}, title=${playing.item.name}")
+						updateArtworkBytes(playing, frame)
+						lastArtworkUpdateMs = now
+					}
+				} else if (frame != null) {
+					Log.d(TAG, "Motion snapshot #$captureNumber captured but artwork interval has not elapsed: remainingMs=${SNAPSHOT_ARTWORK_INTERVAL_MS - (now - lastArtworkUpdateMs)}")
 				}
 				delay(SNAPSHOT_CAPTURE_INTERVAL_MS)
 			}
+			Log.i(TAG, "Motion snapshot loop ended: active=$isActive, driving=$isDrivingMode")
 		}
 	}
 
 	private fun stopSnapshotLoop() {
+		Log.i(TAG, "Stopping motion snapshot loop: jobActive=${snapshotJob?.isActive}")
 		snapshotJob?.cancel()
 		snapshotJob = null
 	}
 
 	private fun updateArtworkBytes(playing: Playing, artwork: ByteArray) {
 		val index = player.currentMediaItemIndex
-		if (index == C.INDEX_UNSET) return
+		if (index == C.INDEX_UNSET) {
+			Log.w(TAG, "Cannot update motion artwork: no current media item")
+			return
+		}
 		val metadata = MediaMetadata.Builder().setTitle(playing.item.name).setArtist(playing.item.detail)
 			.setArtworkData(artwork, MediaMetadata.PICTURE_TYPE_FRONT_COVER).build()
 		val updatedItem = player.currentMediaItem!!.buildUpon().setTag(playing.copy(useCarPoster = true))
@@ -298,6 +316,15 @@ class CustomAutoService : MediaSessionService() {
 		val position = player.currentPosition
 		player.replaceMediaItem(index, updatedItem)
 		player.seekTo(position)
+		Log.i(TAG, "Motion artwork updated: item=${playing.item.id}, bytes=${artwork.size}, index=$index, positionMs=$position")
+	}
+
+	private fun ExoPlayer.playbackStateName(): String = when (playbackState) {
+		Player.STATE_IDLE -> "IDLE"
+		Player.STATE_BUFFERING -> "BUFFERING"
+		Player.STATE_READY -> "READY"
+		Player.STATE_ENDED -> "ENDED"
+		else -> "UNKNOWN($playbackState)"
 	}
 
     private fun updateSessionArtwork(playing: Playing, useCarPoster: Boolean) {

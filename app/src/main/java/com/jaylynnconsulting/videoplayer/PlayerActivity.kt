@@ -30,7 +30,6 @@ import kotlin.coroutines.resume
 
 /** The screen of the player in [CustomAutoService]: it says which film, and shows the picture and the buttons. */
 class PlayerActivity : Activity() {
-    private var pixelCopyDiagnosticLogged = false
     private var connection: ListenableFuture<MediaController>? = null
     private lateinit var view: PlayerView
     private lateinit var status: TextView
@@ -64,6 +63,7 @@ class PlayerActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        Log.i(TAG, "PlayerActivity onStart: finishing=$isFinishing, playerViewInitialized=${::view.isInitialized}")
         if (isFinishing) return
         say(getString(R.string.loading))
         val connection = MediaController.Builder(this, SessionToken(this, ComponentName(this, CustomAutoService::class.java)))
@@ -75,6 +75,7 @@ class PlayerActivity : Activity() {
 
     /** Closed: it stops. Only off the screen: the sound goes on, with its buttons among the notifications. */
     override fun onStop() {
+        Log.i(TAG, "PlayerActivity onStop: finishing=$isFinishing, controllerConnected=${connection?.isDone == true && connection?.isCancelled == false}")
         connection?.let {
             if (isFinishing && it.isDone && !it.isCancelled) {
                 it.get().stop()
@@ -97,6 +98,7 @@ class PlayerActivity : Activity() {
     private fun connected(player: MediaController) {
         view.player = player
         CustomAutoService.instance?.frameCaptor = { capturePlayerFrame() }
+        Log.i(TAG, "Frame captor registered: service=${CustomAutoService.instance != null}, surface=${view.videoSurfaceView?.javaClass?.simpleName}, mediaItem=${player.currentMediaItem?.mediaId}, playing=${player.isPlaying}")
         view.setShowSubtitleButton(true)   // (also for the ones inside the video)
         view.keepScreenOn = player.isPlaying
         player.addListener(object : Player.Listener {
@@ -131,19 +133,13 @@ class PlayerActivity : Activity() {
     @OptIn(UnstableApi::class)
     private suspend fun capturePlayerFrame(): ByteArray? {
         val surface = view.videoSurfaceView as? android.view.SurfaceView ?: run {
-            if (!pixelCopyDiagnosticLogged) {
-                Log.w(TAG, "Motion snapshot unavailable: video view is not a SurfaceView")
-                pixelCopyDiagnosticLogged = true
-            }
+            Log.w(TAG, "Motion snapshot unavailable: video view is not a SurfaceView; view=${view.videoSurfaceView?.javaClass?.name}, activityActive=${!isFinishing && !isDestroyed}")
             return null
         }
         val width = surface.width
         val height = surface.height
         if (width <= 0 || height <= 0) {
-            if (!pixelCopyDiagnosticLogged) {
-                Log.w(TAG, "Motion snapshot unavailable: video surface size is ${width}x$height")
-                pixelCopyDiagnosticLogged = true
-            }
+            Log.w(TAG, "Motion snapshot unavailable: video surface size is ${width}x$height, valid=${surface.holder.surface.isValid}, activityActive=${!isFinishing && !isDestroyed}")
             return null
         }
         val scale = minOf(480f / width, 480f / height, 1f)
@@ -155,27 +151,19 @@ class PlayerActivity : Activity() {
                 }, android.os.Handler(android.os.Looper.getMainLooper()))
             }
             if (result != android.view.PixelCopy.SUCCESS) {
-                if (!pixelCopyDiagnosticLogged) {
-                    Log.w(TAG, "PixelCopy failed with result $result")
-                    pixelCopyDiagnosticLogged = true
-                }
+                Log.w(TAG, "PixelCopy failed with result=$result, size=${width}x$height, surfaceValid=${surface.holder.surface.isValid}, activityActive=${!isFinishing && !isDestroyed}")
                 return null
             }
-            if (!pixelCopyDiagnosticLogged) {
-                Log.i(TAG, "PixelCopy captured a motion frame")
-                pixelCopyDiagnosticLogged = true
-            }
-            withContext(Dispatchers.Default) {
+            val bytes = withContext(Dispatchers.Default) {
                 java.io.ByteArrayOutputStream().use { out ->
                     bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 70, out)
                     out.toByteArray()
                 }
             }
+            Log.i(TAG, "PixelCopy captured motion frame: size=${width}x$height, outputBytes=${bytes.size}, activityActive=${!isFinishing && !isDestroyed}")
+            bytes
         } catch (e: Exception) {
-            if (!pixelCopyDiagnosticLogged) {
-                Log.w(TAG, "Motion frame capture threw ${e.javaClass.simpleName}", e)
-                pixelCopyDiagnosticLogged = true
-            }
+            Log.e(TAG, "Motion frame capture threw ${e.javaClass.simpleName}; size=${width}x$height, surfaceValid=${surface.holder.surface.isValid}, activityActive=${!isFinishing && !isDestroyed}", e)
             null
         } finally { bitmap.recycle() }
     }
