@@ -1,8 +1,12 @@
 package com.jaylynnconsulting.videoplayer
 
+import android.app.ActivityOptions
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
+import android.view.Display
 import androidx.activity.OnBackPressedCallback
 import androidx.car.app.CarContext
 import androidx.car.app.CarToast
@@ -40,14 +44,28 @@ class MapScreen(
             if (renderer.checkingAtStartup) {
                 CarToast.makeText(carContext, R.string.map_waiting_for_location, CarToast.LENGTH_SHORT).show()
             } else if (renderer.isParked && !renderer.isStartingPlayback) {
-                carContext.startActivity(
-                    Intent(carContext, MainActivity::class.java)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                        .putExtra(MainActivity.OPEN_ADD_SERVER, true),
-                )
+                openServerSetup()
             }
         },
     )
+
+    private fun openServerSetup() {
+        // The car context targets the host's private display. Setup belongs on the phone.
+        val phone = carContext.applicationContext
+        val intent = Intent(phone, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .putExtra(MainActivity.OPEN_ADD_SERVER, true)
+        val options = ActivityOptions.makeBasic().setLaunchDisplayId(Display.DEFAULT_DISPLAY)
+        try {
+            phone.startActivity(intent, options.toBundle())
+        } catch (e: SecurityException) {
+            Log.w("MapScreen", "Phone setup launch denied", e)
+        } catch (e: ActivityNotFoundException) {
+            Log.w("MapScreen", "Phone setup unavailable", e)
+        }
+        // Android can silently suppress background launches even when startActivity returns.
+        CarToast.makeText(carContext, R.string.car_server_phone_hint, CarToast.LENGTH_LONG).show()
+    }
 
     /** True only while the driver is choosing in the library instead of watching the loaded film. */
     private var libraryOpen = false
