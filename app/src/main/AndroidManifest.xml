@@ -44,7 +44,7 @@
             android:name=".MapCarAppService"
             android:exported="true"
             android:icon="@drawable/ic_map_service"
-            android:label="@string/map_service_label"
+            android:label="@string/app_name"
             tools:ignore="ExportedService">
             <intent-filter>
                 <action android:name="androidx.car.app.CarAppService" />
@@ -60,14 +60,13 @@
                 <action android:name="androidx.media3.session.MediaSessionService" />
             </intent-filter>
         </service>
-        <!-- CAR_LAUNCHER offers this screen to Android Auto as a parked app. See the README for what Google allows. -->
+        <!-- Phone launcher. Android Auto enters through MapCarAppService. -->
         <activity
             android:name=".MainActivity"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
-                <category android:name="android.intent.category.CAR_LAUNCHER" />
             </intent-filter>
         </activity>
         <activity

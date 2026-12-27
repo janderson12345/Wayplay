@@ -17,6 +17,7 @@ class MainActivity : Activity() {
     private class Tile(val name: String, val detail: String, val color: Int, val icon: Int, val open: () -> Unit)
 
     private var tiles = emptyList<Tile>()
+    private var openSingleServer = false
 
     private val adapter = object : BaseAdapter() {
         override fun getCount() = tiles.size
@@ -37,6 +38,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        openSingleServer = savedInstanceState == null && intent.action == Intent.ACTION_MAIN
         setContentView(R.layout.activity_main)
         findViewById<View>(R.id.root).clearOfBars()
         findViewById<GridView>(R.id.grid).apply {
@@ -58,7 +60,8 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
-        tiles = Servers(this).list().map { server ->
+        val saved = Servers(this).list()
+        tiles = saved.map { server ->
             val color = if (server.kind == Kind.PLEX) R.color.plex else R.color.jellyfin
             val icon = if (server.kind == Kind.PLEX) R.drawable.ic_plex else R.drawable.ic_jellyfin
             Tile(server.name, server.kind.label, color, icon) {
@@ -66,6 +69,14 @@ class MainActivity : Activity() {
             }
         } + Tile(getString(R.string.add_server), "Plex or Jellyfin", R.color.add, R.drawable.ic_add, ::add)
         adapter.notifyDataSetChanged()
+    }
+
+    override fun onPostResume() {
+        super.onPostResume()
+        if (!openSingleServer) return
+        openSingleServer = false
+        // One saved server plus the Add tile. Back still returns to server management.
+        if (tiles.size == 2) tiles.first().open()
     }
 
     private fun add() {

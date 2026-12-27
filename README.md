@@ -1,4 +1,4 @@
-# Video Player
+# Map
 
 An Android app, in Kotlin, that shows an OpenStreetMap map of where you are on Android Auto, and plays the films and
 shows on your own Plex and Jellyfin servers, on the phone and on the Android Auto screen while parked.
@@ -15,7 +15,8 @@ shows on your own Plex and Jellyfin servers, on the phone and on the Android Aut
   map surface. A button on the video window reopens the library to choose another film. If the car starts moving, the
   location goes missing or stale, or location permission is turned off, the map comes straight back and the video
   pauses; stopping brings the video back and it carries on. A film started on the phone shows in the same window.
-- **Start screen:** a tile for each server added and one to add a server.
+- **Phone launch:** Map opens the library directly when one server is saved. Back returns to server management.
+  With zero or multiple servers the phone opens the server picker. Android Auto has a single Map entry.
 - **Signing in** is by code, so no password is typed in the app: Quick Connect for Jellyfin, plex.tv/link for Plex.
 - **Library:** what was left halfway, then the film and series libraries, with posters.
 - **Player:** ExoPlayer, full screen, with subtitles, the next episode, and the place kept on the server.
@@ -24,11 +25,9 @@ shows on your own Plex and Jellyfin servers, on the phone and on the Android Aut
 
 ## Good to know
 
-- **Video is parked only.** Android Auto closes the video screens when the car moves. That is its safety rule, and
-  the video player doesn't work around it. The map is a navigation app, so it is meant to stay open while driving.
-  The car library and the video shown in place of the map are gated the same way: they need fresh location fixes below
-  about 5 km/h for a few seconds, and the map comes back and playback pauses as soon as the car moves or its location
-  is lost, stale or not permitted. Screens that run the app themselves, such as a tablet, aren't affected.
+- **Parked playback:** The car library can appear during the initial location check. Video waits for fresh
+  location fixes below about 5 km/h for a few seconds. Movement or loss of location pauses playback and
+  returns to the map. Media cards use still server artwork, falling back to the app icon.
 - **The map needs location and internet.** Without location permission the map still shows, but not where you are.
   Map tiles come from OpenStreetMap's public tile servers as you drive and are cached in the app's folders; the map
   credits OpenStreetMap on screen.

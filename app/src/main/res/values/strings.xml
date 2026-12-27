@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Video Player</string>
+    <string name="app_name">Map</string>
     <string name="your_library">YOUR LIBRARY</string>
     <string name="home_subtitle">Your servers and favorite videos, all in one place.</string>
 
@@ -48,10 +48,9 @@
     <string name="cant_play">Can\'t play this (%1$s)</string>
 
     <!-- Android Auto map -->
-    <string name="map_service_label">Map</string>
     <string name="map_permission_title">Location</string>
     <string name="map_permission_message">To show where you are on the map, allow this app to use your location.</string>
-    <string name="map_permission_message_phone">If no permission prompt appears, open Video Player on your phone and tap Allow for location. This screen closes by itself once location is allowed.</string>
+    <string name="map_permission_message_phone">If no permission prompt appears, open Map on your phone and tap Allow for location. This screen closes by itself once location is allowed.</string>
     <string name="map_permission_allow">Allow location</string>
     <string name="map_waiting_for_location">Waiting for your location…</string>
     <string name="map_video_paused">Video paused: it only plays while the car is parked.</string>

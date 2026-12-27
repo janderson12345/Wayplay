@@ -37,7 +37,6 @@ class PlayerActivity : Activity() {
 
     /** Just opened: the film starts by itself. Back on the screen later, whatever is on goes on. */
     private var fresh = true
-    private var videoScreenVisible = true
 
     @OptIn(UnstableApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -69,8 +68,6 @@ class PlayerActivity : Activity() {
         super.onStart()
         Log.i(TAG, "PlayerActivity onStart: finishing=$isFinishing, playerViewInitialized=${::view.isInitialized}")
         if (isFinishing) return
-        videoScreenVisible = true
-        CustomAutoService.instance?.setVideoScreenVisible(true)
         say(getString(R.string.loading))
         val connection = MediaController.Builder(this, SessionToken(this, ComponentName(this, CustomAutoService::class.java)))
             .setListener(messages)
@@ -82,8 +79,6 @@ class PlayerActivity : Activity() {
     /** Closed: it stops. Only off the screen: the sound goes on, with its buttons among the notifications. */
     override fun onStop() {
         Log.i(TAG, "PlayerActivity onStop: finishing=$isFinishing, controllerConnected=${connection?.isDone == true && connection?.isCancelled == false}")
-        videoScreenVisible = isFinishing
-        CustomAutoService.instance?.setVideoScreenVisible(videoScreenVisible)
         connection?.let {
             if (isFinishing && it.isDone && !it.isCancelled) {
                 it.get().stop()
@@ -105,7 +100,6 @@ class PlayerActivity : Activity() {
     @OptIn(UnstableApi::class)
     private fun connected(player: MediaController) {
         view.player = player
-        CustomAutoService.instance?.setVideoScreenVisible(videoScreenVisible)
         Log.i(TAG, "Player connected: service=${CustomAutoService.instance != null}, mediaItem=${player.currentMediaItem?.mediaId}, playing=${player.isPlaying}")
         view.setShowSubtitleButton(true)   // (also for the ones inside the video)
         view.keepScreenOn = player.isPlaying
