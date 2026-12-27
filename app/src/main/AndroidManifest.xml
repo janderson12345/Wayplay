@@ -8,7 +8,6 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 	<uses-permission android:name="com.google.android.gms.permission.CAR_SPEED" />
-	<uses-permission android:name="androidx.car.app.MEDIA_TEMPLATES" />
 
     <!-- Lets the app see whether YouTube is installed (Android 11 and later hide it otherwise). -->
     <queries>
@@ -16,7 +15,7 @@
     </queries>
 
     <!-- Plain http is allowed for a server at home; Address.kt refuses it for any other. -->
-    <!-- No car "media" or "template" label: with one, Android Auto opens its own playback screen, not MainActivity. -->
+    <!-- The car template reads speed; CAR_LAUNCHER continues to open the parked video screens. -->
     <application
         tools:ignore="MissingIntentFilterForMediaSearch"
         android:allowBackup="false"
@@ -31,7 +30,7 @@
 
         <meta-data
             android:name="androidx.car.app.minCarApiLevel"
-            android:value="8" />
+            android:value="3" />
 
         <meta-data
             android:name="com.google.android.gms.car.application"
@@ -52,7 +51,7 @@
 			tools:ignore="ExportedService">
 			<intent-filter>
 				<action android:name="androidx.car.app.CarAppService" />
-				<category android:name="androidx.car.app.category.MEDIA" />
+				<category android:name="androidx.car.app.category.POI" />
 			</intent-filter>
 		</service>
 		

@@ -10,19 +10,21 @@ import androidx.car.app.annotations.ExperimentalCarApi
 import androidx.car.app.hardware.CarHardwareManager
 import androidx.car.app.hardware.common.CarValue
 import androidx.car.app.hardware.common.OnCarDataAvailableListener
+import androidx.car.app.hardware.info.CarInfo
 import androidx.car.app.hardware.info.Speed
-import androidx.car.app.media.MediaPlaybackManager
-import androidx.car.app.media.model.MediaPlaybackTemplate
 import androidx.car.app.model.Action
 import androidx.car.app.model.Header
-import androidx.car.app.model.MessageTemplate
+import androidx.car.app.model.Pane
+import androidx.car.app.model.PaneTemplate
+import androidx.car.app.model.ParkedOnlyOnClickListener
+import androidx.car.app.model.Row
 import androidx.car.app.model.Template
 import androidx.car.app.validation.HostValidator
 import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
+import android.content.pm.PackageManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import android.support.v4.media.session.MediaSessionCompat
 
 /**
  * Minimal Car App entry point whose only job is to read vehicle speed
@@ -31,6 +33,8 @@ import android.support.v4.media.session.MediaSessionCompat
 @OptIn(markerClass = [ExperimentalCarApi::class])
 class DrivingModeCarAppService : CarAppService() {
     private var speedCallbackCount = 0
+    private var carInfo: CarInfo? = null
+    private var speedListener: OnCarDataAvailableListener<Speed>? = null
 
     override fun createHostValidator(): HostValidator =
         if (BuildConfig.DEBUG) {
@@ -42,22 +46,47 @@ class DrivingModeCarAppService : CarAppService() {
         }
 
     override fun onCreateSession(): Session = object : Session() {
-        private var playbackTokenRegistered = false
+        private var speedScreen: Screen? = null
 
         init {
             lifecycle.addObserver(LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_CREATE) {
-                    playbackTokenRegistered = registerMediaPlaybackToken(carContext)
+                    Log.i(TAG, "Car service session created: host=${carContext.hostInfo?.packageName}, carApiLevel=${carContext.carAppApiLevel}")
+                    startSpeedListener(carContext)
+                } else if (event == Lifecycle.Event.ON_DESTROY) {
+                    stopSpeedListener()
                 }
             })
         }
 
         override fun onCreateScreen(intent: Intent): Screen {
-            Log.i(TAG, "Car app session created; registering vehicle speed listener")
+            Log.i(TAG, "Car app screen opened: host=${carContext.hostInfo?.packageName}, carApiLevel=${carContext.carAppApiLevel}")
             startSpeedListener(carContext)
             return object : Screen(carContext) {
-                override fun onGetTemplate(): Template = if (playbackTokenRegistered) {
-                    MediaPlaybackTemplate.Builder()
+                override fun onGetTemplate(): Template {
+                    val isSubscribed = speedListener != null
+                    val message = if (isSubscribed) {
+                        "Driving poster speed access is active. Return to Video Player for parked playback."
+                    } else {
+                        "Allow car speed access to update the still poster while driving."
+                    }
+                    val row = Row.Builder()
+                        .setTitle(if (isSubscribed) "Speed access active" else "Grant speed access")
+                        .addText(message)
+                    if (!isSubscribed) {
+                        row.setOnClickListener(
+                            ParkedOnlyOnClickListener.create {
+                                requestSpeedPermission(carContext) {
+                                    startSpeedListener(carContext)
+                                    speedScreen?.invalidate()
+                                }
+                            },
+                        )
+                    }
+                    val pane = Pane.Builder()
+                        .addRow(row.build())
+                        .build()
+                    return PaneTemplate.Builder(pane)
                         .setHeader(
                             Header.Builder()
                                 .setTitle("Video Player")
@@ -65,42 +94,21 @@ class DrivingModeCarAppService : CarAppService() {
                                 .build(),
                         )
                         .build()
-                } else {
-                    MessageTemplate.Builder("Start playback on your phone to use car controls.").build()
                 }
-            }
+            }.also { speedScreen = it }
         }
 
-        override fun onNewIntent(intent: Intent) {
-            super.onNewIntent(intent)
-            if (intent.action == ACTION_SHOW_MEDIA_PLAYBACK) {
-                Log.i(TAG, "Android Auto requested the media playback screen")
-            }
-        }
-    }
-
-    @Suppress("DEPRECATION") // MediaPlaybackManager still requires MediaSessionCompat.Token for Media3 sessions.
-    private fun registerMediaPlaybackToken(carContext: CarContext): Boolean {
-        val platformToken = CustomAutoService.instance?.platformSessionToken()
-        if (platformToken == null) {
-            Log.i(TAG, "Media session not available when car app session started")
-            return false
-        }
-        return runCatching {
-            val token = MediaSessionCompat.Token.fromToken(platformToken)
-            (carContext.getCarService(CarContext.MEDIA_PLAYBACK_SERVICE) as MediaPlaybackManager)
-                .registerMediaPlaybackToken(token)
-            Log.i(TAG, "Registered Media3 session with Android Auto")
-            true
-        }.getOrElse {
-            Log.e(TAG, "Could not register Media3 session with Android Auto", it)
-            false
-        }
     }
 
     private fun startSpeedListener(carContext: CarContext) {
-        val carInfo = carContext.getCarService(CarHardwareManager::class.java).carInfo
-
+        if (speedListener != null) {
+            Log.i(TAG, "Vehicle speed listener already registered")
+            return
+        }
+        if (ContextCompat.checkSelfPermission(carContext, CAR_SPEED_PERMISSION) != PackageManager.PERMISSION_GRANTED) {
+            Log.w(TAG, "Vehicle speed permission is not granted; listener not registered")
+            return
+        }
         val listener = OnCarDataAvailableListener<Speed> { speed ->
             val rawValue = speed.rawSpeedMetersPerSecond
             val isMoving = rawValue.status == CarValue.STATUS_SUCCESS &&
@@ -117,7 +125,10 @@ class DrivingModeCarAppService : CarAppService() {
 
         try {
             Log.i(TAG, "Registering vehicle speed listener")
+            val carInfo = carContext.getCarService(CarHardwareManager::class.java).carInfo
             carInfo.addSpeedListener(ContextCompat.getMainExecutor(carContext), listener)
+            this.carInfo = carInfo
+            speedListener = listener
             Log.i(TAG, "Vehicle speed listener registered")
         } catch (e: SecurityException) {
             Log.e(TAG, "Android Auto denied vehicle speed access", e)
@@ -126,8 +137,28 @@ class DrivingModeCarAppService : CarAppService() {
         }
     }
 
+    private fun requestSpeedPermission(carContext: CarContext, onGranted: () -> Unit) {
+        Log.i(TAG, "Requesting car speed permission from the car host")
+        carContext.requestPermissions(listOf(CAR_SPEED_PERMISSION)) { granted, rejected ->
+            Log.i(TAG, "Car speed permission result: granted=${CAR_SPEED_PERMISSION in granted}, rejected=${CAR_SPEED_PERMISSION in rejected}")
+            if (CAR_SPEED_PERMISSION in granted) onGranted()
+        }
+    }
+
+    private fun stopSpeedListener() {
+        speedListener?.let { listener -> carInfo?.removeSpeedListener(listener) }
+        speedListener = null
+        carInfo = null
+        Log.i(TAG, "Vehicle speed listener stopped")
+    }
+
+    override fun onDestroy() {
+        stopSpeedListener()
+        super.onDestroy()
+    }
+
     companion object {
         private const val TAG = "DrivingModeCarApp"
-        private const val ACTION_SHOW_MEDIA_PLAYBACK = "androidx.car.app.media.action.SHOW_MEDIA_PLAYBACK"
+        private const val CAR_SPEED_PERMISSION = "com.google.android.gms.permission.CAR_SPEED"
     }
 }
