@@ -11,11 +11,14 @@ import androidx.car.app.model.Action
 import androidx.car.app.model.ActionStrip
 import androidx.car.app.model.CarColor
 import androidx.car.app.model.CarIcon
+import androidx.car.app.model.Header
+import androidx.car.app.model.MessageTemplate
 import androidx.car.app.model.Template
 import androidx.car.app.navigation.model.NavigationTemplate
 import androidx.core.graphics.drawable.IconCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
+import kotlinx.coroutines.launch
 
 /**
  * The car app's one screen, with two windows chosen by motion:
@@ -42,14 +45,46 @@ class MapScreen(
                 openServerSetup()
             }
         },
+        onRemoveServer = ::confirmRemoval,
     )
 
-    private var setup: CarServerSetup? = null
+    private var setup: Screen? = null
     private var controls: PlaybackMenu? = null
 
     private fun openServerSetup() {
         if (setup != null) return
         val screen = CarServerSetup(carContext) { renderer.isParked }
+        setup = screen
+        screenManager.pushForResult(screen) { setup = null }
+    }
+
+    private fun confirmRemoval(server: Saved) {
+        if (renderer.checkingAtStartup) {
+            CarToast.makeText(carContext, R.string.map_waiting_for_location, CarToast.LENGTH_SHORT).show()
+            return
+        }
+        if (!renderer.isParked || renderer.isStartingPlayback || setup != null) return
+        val screen = object : Screen(carContext) {
+            override fun onGetTemplate(): Template {
+                val name = server.name.ifBlank { server.kind.label }
+                return MessageTemplate.Builder(carContext.getString(R.string.car_remove_message, name))
+                    .setHeader(Header.Builder().setTitle(carContext.getString(R.string.remove_title))
+                        .setStartHeaderAction(Action.BACK).build())
+                    .addAction(Action.Builder().setTitle(carContext.getString(android.R.string.cancel))
+                        .setOnClickListener { finish() }.build())
+                    .addAction(Action.Builder().setTitle(carContext.getString(R.string.remove))
+                        .setOnClickListener {
+                            if (!renderer.isParked || setup !== this) return@setOnClickListener
+                            val servers = Servers(carContext)
+                            val api = servers.source(server.id)
+                            CustomAutoService.instance?.stopForRemovedServer(server.id)
+                            servers.remove(server.id)
+                            if (api != null) reports.launch { runCatching { api.signOut() } }
+                            finish()
+                        }.build())
+                    .build()
+            }
+        }
         setup = screen
         screenManager.pushForResult(screen) { setup = null }
     }

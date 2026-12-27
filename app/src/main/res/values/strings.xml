@@ -28,6 +28,8 @@
     <string name="signed_out">The server signed this device out. Go back and add it again.</string>
     <string name="remove">Remove</string>
     <string name="remove_title">Remove this server?</string>
+    <string name="car_remove_server">Remove server</string>
+    <string name="car_remove_message">Remove “%1$s” from this app? Playback from this server will stop. Nothing on the server will be deleted.</string>
     <string name="remove_message">It\'s only taken off this app. Nothing on the server is deleted.</string>
     <string name="back">Back</string>
     <string name="servers">Servers</string>

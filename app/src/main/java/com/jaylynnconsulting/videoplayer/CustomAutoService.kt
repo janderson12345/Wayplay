@@ -204,6 +204,14 @@ class CustomAutoService : MediaSessionService() {
 
     private fun MediaItem?.playing() = this?.localConfiguration?.tag as? Playing
 
+    fun stopForRemovedServer(id: String) {
+        if (player.currentMediaItem.playing()?.server != id) return
+        work?.cancel()
+        player.stop()
+        player.clearMediaItems()
+        signIn = null
+    }
+
     private val listener = object : Player.Listener {
         override fun onMediaItemTransition(item: MediaItem?, reason: Int) = report(Moment.START)
 

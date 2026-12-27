@@ -37,6 +37,7 @@ class CarLibrary(
     private val onChanged: () -> Unit,
     private val onPlay: (server: String, item: Item) -> Unit,
     private val onAddServer: () -> Unit,
+    private val onRemoveServer: (Saved) -> Unit,
 ) {
     private sealed class Level {
         abstract val title: String
@@ -335,7 +336,18 @@ class CarLibrary(
                 }
             }
 
-            is Level.Items -> addItems(list, level)
+            is Level.Items -> {
+                if (level.folder == null) {
+                    servers.list().firstOrNull { it.id == level.server }?.let { server ->
+                        list.addItem(Row.Builder()
+                            .setTitle(carContext.getString(R.string.car_remove_server))
+                            .setImage(CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_car_remove)).build(), Row.IMAGE_TYPE_ICON)
+                            .setOnClickListener { onRemoveServer(server) }
+                            .build())
+                    }
+                }
+                addItems(list, level)
+            }
         }
         return ListTemplate.Builder()
             .setHeader(header)
