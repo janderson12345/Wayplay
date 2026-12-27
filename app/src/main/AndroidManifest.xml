@@ -18,10 +18,13 @@
         android:allowBackup="false"
         android:appCategory="video"
         android:dataExtractionRules="@xml/no_backup"
+        android:fullBackupContent="@xml/no_backup_legacy"
         android:icon="@drawable/ic_app"
         android:label="@string/app_name"
-        android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+        android:supportsRtl="true"
+        android:theme="@style/AppTheme"
         android:usesCleartextTraffic="true">
+
 
         <!-- Plays the video or, when its screen is gone, only the sound. Not exported: no other app can start it. -->
         <service

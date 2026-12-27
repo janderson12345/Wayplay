@@ -14,8 +14,9 @@
             android:id="@+id/title"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textColor="?android:textColorPrimary"
-            android:textSize="24sp" />
+            android:textColor="@color/ink"
+            android:textSize="28sp"
+            android:textStyle="bold" />
 
         <EditText
             android:id="@+id/address"
@@ -25,12 +26,15 @@
             android:hint="@string/address_example"
             android:inputType="textUri"
             android:maxLines="1"
-            android:textSize="20sp" />
+            android:layout_marginTop="20dp"
+            android:textColor="@color/ink"
+            android:textSize="18sp" />
 
         <Button
             android:id="@+id/connect"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
             android:text="@string/get_code" />
 
         <TextView
@@ -39,7 +43,8 @@
             android:layout_height="wrap_content"
             android:gravity="center"
             android:letterSpacing="0.2"
-            android:textColor="?android:textColorPrimary"
+            android:layout_marginTop="20dp"
+            android:textColor="@color/accent"
             android:textSize="48sp" />
 
         <TextView
@@ -47,6 +52,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center"
-            android:textSize="18sp" />
+            android:textColor="@color/muted"
+            android:textSize="16sp" />
     </LinearLayout>
 </ScrollView>

@@ -115,7 +115,9 @@ class LibraryActivity : Activity() {
             .setTitle(R.string.remove_title)
             .setMessage(R.string.remove_message)
             .setPositiveButton(R.string.remove) { _, _ ->
-                reports.launch { runCatching { api.signOut() } }
+                reports.launch {
+                    runCatching { api.signOut() }.fold(onSuccess = {}, onFailure = {})
+                }
                 Servers(this).remove(server)
                 finish()
             }

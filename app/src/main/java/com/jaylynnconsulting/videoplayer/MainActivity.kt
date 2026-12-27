@@ -9,11 +9,12 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.BaseAdapter
 import android.widget.GridView
+import android.widget.ImageView
 import android.widget.TextView
 
 /** The start screen: the servers added, YouTube, and a tile to add a server. */
 class MainActivity : Activity() {
-    private class Tile(val name: String, val detail: String, val color: Int, val open: () -> Unit)
+    private class Tile(val name: String, val detail: String, val color: Int, val icon: Int, val open: () -> Unit)
 
     private var tiles = emptyList<Tile>()
 
@@ -24,7 +25,10 @@ class MainActivity : Activity() {
         override fun getView(at: Int, old: View?, parent: ViewGroup): View {
             val view = old ?: layoutInflater.inflate(R.layout.item_tile, parent, false)
             val tile = tiles[at]
-            view.findViewById<View>(R.id.tile).setBackgroundColor(getColor(tile.color))
+            view.findViewById<ImageView>(R.id.icon).apply {
+                setImageResource(tile.icon)
+                imageTintList = android.content.res.ColorStateList.valueOf(getColor(tile.color))
+            }
             view.findViewById<TextView>(R.id.name).text = tile.name
             view.findViewById<TextView>(R.id.detail).text = tile.detail
             return view
@@ -45,11 +49,12 @@ class MainActivity : Activity() {
         super.onStart()
         tiles = Servers(this).list().map { server ->
             val color = if (server.kind == Kind.PLEX) R.color.plex else R.color.jellyfin
-            Tile(server.name, server.kind.label, color) {
+            val icon = if (server.kind == Kind.PLEX) R.drawable.ic_plex else R.drawable.ic_jellyfin
+            Tile(server.name, server.kind.label, color, icon) {
                 startActivity(Intent(this, LibraryActivity::class.java).putExtra(LibraryActivity.SERVER, server.id).putExtra(LibraryActivity.NAME, server.name))
             }
-        } + Tile("YouTube", getString(R.string.youtube_detail), R.color.youtube, ::youTube) +
-            Tile(getString(R.string.add_server), "Plex or Jellyfin", R.color.add, ::add)
+        } + Tile("YouTube", getString(R.string.youtube_detail), R.color.youtube, R.drawable.ic_youtube, ::youTube) +
+            Tile(getString(R.string.add_server), "Plex or Jellyfin", R.color.add, R.drawable.ic_add, ::add)
         adapter.notifyDataSetChanged()
     }
 

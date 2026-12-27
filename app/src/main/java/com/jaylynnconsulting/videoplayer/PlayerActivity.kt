@@ -18,8 +18,14 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import androidx.media3.session.SessionToken
 import androidx.media3.ui.PlayerView
+import androidx.core.graphics.createBitmap
+import androidx.core.view.isVisible
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
 
 /** The screen of the player in [CustomAutoService]: it says which film, and shows the picture and the buttons. */
 class PlayerActivity : Activity() {
@@ -88,6 +94,7 @@ class PlayerActivity : Activity() {
     @OptIn(UnstableApi::class)
     private fun connected(player: MediaController) {
         view.player = player
+        CustomAutoService.instance?.frameCaptor = { capturePlayerFrame() }
         view.setShowSubtitleButton(true)   // (also for the ones inside the video)
         view.keepScreenOn = player.isPlaying
         player.addListener(object : Player.Listener {
@@ -119,6 +126,30 @@ class PlayerActivity : Activity() {
         }
     }
 
+    @OptIn(UnstableApi::class)
+    private suspend fun capturePlayerFrame(): ByteArray? {
+        val surface = view.videoSurfaceView as? android.view.SurfaceView ?: return null
+        val width = surface.width
+        val height = surface.height
+        if (width <= 0 || height <= 0) return null
+        val scale = minOf(480f / width, 480f / height, 1f)
+        val bitmap = createBitmap((width * scale).toInt().coerceAtLeast(1), (height * scale).toInt().coerceAtLeast(1))
+        return try {
+            val result = suspendCancellableCoroutine { continuation ->
+                android.view.PixelCopy.request(surface, android.graphics.Rect(0, 0, width, height), bitmap, { result ->
+                    if (continuation.isActive) continuation.resume(result)
+                }, android.os.Handler(android.os.Looper.getMainLooper()))
+            }
+            if (result != android.view.PixelCopy.SUCCESS) return null
+            withContext(Dispatchers.Default) {
+                java.io.ByteArrayOutputStream().use { out ->
+                    bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 70, out)
+                    out.toByteArray()
+                }
+            }
+        } catch (_: Exception) { null } finally { bitmap.recycle() }
+    }
+
     private val messages = object : MediaController.Listener {
         override fun onCustomCommand(controller: MediaController, command: SessionCommand, args: Bundle): ListenableFuture<SessionResult> {
             when (command.customAction) {
@@ -132,7 +163,7 @@ class PlayerActivity : Activity() {
     /** With the player's buttons, and while it's loading or can't play. */
     @OptIn(UnstableApi::class)
     private fun showBack() {
-        back.visibility = if (view.isControllerFullyVisible || status.visibility == View.VISIBLE) View.VISIBLE else View.GONE
+        back.visibility = if (view.isControllerFullyVisible || status.isVisible) View.VISIBLE else View.GONE
     }
 
     private fun say(text: String?) {

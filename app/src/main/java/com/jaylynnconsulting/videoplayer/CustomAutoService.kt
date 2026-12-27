@@ -8,10 +8,11 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.media.MediaCodecList
-import android.net.Uri
 import android.os.Bundle
 import androidx.annotation.OptIn
 import androidx.core.graphics.drawable.toBitmap
+import androidx.core.graphics.createBitmap
+import androidx.core.net.toUri
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -37,6 +38,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -62,15 +64,19 @@ class CustomAutoService : MediaSessionService() {
 			type == CarConnection.CONNECTION_TYPE_NATIVE
 		setDrivingMode(inCar)
 	}
-	
+
     /** The server playing now, and its address. (Read by the player's loading threads.) */
     @Volatile private var signIn: Pair<String, Source>? = null
 
+	/** Optional: supplies a JPEG/PNG of the current video frame (from PlayerActivity). */
+	@Volatile var frameCaptor: (suspend () -> ByteArray?)? = null
+	private var snapshotJob: Job? = null
+
     override fun onCreate() {
         super.onCreate()
-		carConnection = CarConnection(applicationContext)
-		carConnection?.type?.observeForever(carConnectionObserver)
-		instance = this
+        carConnection = CarConnection(applicationContext)
+        carConnection?.type?.observeForever(carConnectionObserver)
+        instance = this
         // The sign-in goes along to that server only, also when a playlist names another.
         val source = ResolvingDataSource.Factory(DefaultHttpDataSource.Factory()) { spec ->
             val (base, api) = signIn ?: return@Factory spec
@@ -103,9 +109,9 @@ class CustomAutoService : MediaSessionService() {
         session = null
         player.removeListener(listener)
         player.release()
-		instance = null
-		carConnection?.type?.removeObserver(carConnectionObserver)
-		carConnection = null
+        instance = null
+        carConnection?.type?.removeObserver(carConnectionObserver)
+        carConnection = null
         super.onDestroy()
     }
 
@@ -164,7 +170,7 @@ class CustomAutoService : MediaSessionService() {
         )
         .setSubtitleConfigurations(
             stream.subtitles.map {
-                MediaItem.SubtitleConfiguration.Builder(Uri.parse(it.url))
+                MediaItem.SubtitleConfiguration.Builder(it.url.toUri())
                     .setMimeType(it.mime)
                     .setLanguage(it.language)
                     .setLabel(it.label)
@@ -186,7 +192,7 @@ class CustomAutoService : MediaSessionService() {
     private fun Playing.getDrivingModePoster(): ByteArray? {
         return try {
             val size = 480
-            val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val bitmap = createBitmap(size, size)
             val canvas = Canvas(bitmap)
             canvas.drawColor(Color.BLACK)
 
@@ -195,8 +201,9 @@ class CustomAutoService : MediaSessionService() {
                 textAlign = Paint.Align.CENTER
                 textSize = 42f
             }
-            val title = item.name.take(40)
-            canvas.drawText(title, size / 2f, size / 2f, paint)
+            // A title too long for the card: the server's poster is used instead.
+            if (paint.measureText(item.name) > size - 40) return null
+            canvas.drawText(item.name, size / 2f, size / 2f, paint)
 
             ByteArrayOutputStream().use { out ->
                 bitmap.compress(Bitmap.CompressFormat.PNG, 90, out)
@@ -250,7 +257,10 @@ class CustomAutoService : MediaSessionService() {
         playing ?: return
         val paused = !player.isPlaying
         // (Only a report: if it doesn't arrive, the film goes on.)
-        reports.launch { runCatching { playing.api.report(moment, playing.item, playing.stream, at, paused) } }
+        reports.launch {
+            runCatching { playing.api.report(moment, playing.item, playing.stream, at, paused) }
+                .fold(onSuccess = {}, onFailure = {})
+        }
     }
 
     private fun tell(what: String, message: String? = null) {
@@ -258,12 +268,50 @@ class CustomAutoService : MediaSessionService() {
     }
 
     /** Call this method when driving mode is detected */
-    fun setDrivingMode(isDriving: Boolean) {
-        isDrivingMode = isDriving
-        player.currentMediaItem.playing()?.let { playing ->
-            updateSessionArtwork(playing, isDriving)
-        }
-    }
+	fun setDrivingMode(isDriving: Boolean) {
+		if (isDrivingMode == isDriving) return
+		isDrivingMode = isDriving
+		if (isDriving) startSnapshotLoop() else {
+			stopSnapshotLoop()
+			player.currentMediaItem.playing()?.let { updateSessionArtwork(it, isDriving = false) }
+		}
+	}
+
+	private fun startSnapshotLoop() {
+		snapshotJob?.cancel()
+		snapshotJob = scope.launch {
+			while (isActive && isDrivingMode) {
+				val frame = try {
+					frameCaptor?.invoke()
+				} catch (e: CancellationException) {
+					throw e
+				} catch (_: Exception) {
+					null
+				}
+				player.currentMediaItem.playing()?.let { playing ->
+					updateArtworkBytes(playing, frame ?: playing.getDrivingModePoster() ?: playing.poster)
+				}
+				delay(150)
+			}
+		}
+	}
+
+	private fun stopSnapshotLoop() {
+		snapshotJob?.cancel()
+		snapshotJob = null
+	}
+
+	private fun updateArtworkBytes(playing: Playing, artwork: ByteArray) {
+		val index = player.currentMediaItemIndex
+		if (index == C.INDEX_UNSET) return
+		val metadata = MediaMetadata.Builder().setTitle(playing.item.name).setArtist(playing.item.detail)
+			.setArtworkData(artwork, MediaMetadata.PICTURE_TYPE_FRONT_COVER).build()
+		val updatedItem = player.currentMediaItem!!.buildUpon().setTag(playing.copy(isDrivingMode = true))
+			.setMediaMetadata(metadata).build()
+		val position = player.currentPosition
+		player.replaceMediaItem(index, updatedItem)
+		player.seekTo(position)
+	}
 
     private fun updateSessionArtwork(playing: Playing, isDriving: Boolean) {
         val index = player.currentMediaItemIndex
@@ -296,7 +344,7 @@ class CustomAutoService : MediaSessionService() {
     companion object {
 		@Volatile var instance: CustomAutoService? = null
 		private set
-        
+
 		/** In a request: the server's id in [Servers]. */
         const val SERVER = "server"
 
