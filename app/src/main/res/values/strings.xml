@@ -1,5 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">YouTube Player</string>
-    <string name="no_player_yet">No player yet</string>
+    <string name="app_name">Video Player</string>
+
+    <string name="add_server">Add a server</string>
+    <string name="youtube_detail">Search and watch</string>
+    <string name="no_youtube">The YouTube app isn\'t installed on this device.</string>
+    <string name="youtube_sign_in">Google doesn\'t allow signing in here. You can search and watch without an account.</string>
+
+    <string name="add_kind">Add a %1$s server</string>
+    <string name="address_example">jellyfin.example.com or 192.168.1.5:8096</string>
+    <string name="get_code">Get a code</string>
+    <string name="connecting">Connecting…</string>
+    <string name="approve_jellyfin">In Jellyfin, where you\'re already signed in, open your user menu &gt; Quick Connect and type this code.</string>
+    <string name="approve_plex">On your phone or computer, go to plex.tv/link, sign in and type this code.</string>
+    <string name="code_expired">The code ran out. Get a new one.</string>
+    <string name="quick_connect_off">Quick Connect is turned off on this server. Turn it on in Jellyfin\'s Dashboard &gt; General.</string>
+    <string name="finding_servers">Signed in. Looking for your servers…</string>
+    <string name="no_plex_server">This Plex account has no server.</string>
+    <string name="which_server">Which server?</string>
+
+    <string name="loading">Loading…</string>
+    <string name="nothing_here">Nothing here</string>
+    <string name="tap_to_retry">Tap to try again</string>
+    <string name="signed_out">The server signed this device out. Go back and add it again.</string>
+    <string name="remove">Remove</string>
+    <string name="remove_title">Remove this server?</string>
+    <string name="remove_message">It\'s only taken off this app. Nothing on the server is deleted.</string>
+    <string name="back">Back</string>
+    <string name="cant_play">Can\'t play this (%1$s)</string>
 </resources>
