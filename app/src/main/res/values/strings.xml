@@ -31,6 +31,18 @@
     <string name="remove_message">It\'s only taken off this app. Nothing on the server is deleted.</string>
     <string name="back">Back</string>
     <string name="servers">Servers</string>
+    <string name="car_controls">Controls</string>
+    <string name="car_play">Play</string>
+    <string name="car_pause">Pause</string>
+    <string name="car_rewind">Back %1$ds</string>
+    <string name="car_forward">Forward %1$ds</string>
+    <string name="car_audio">Audio</string>
+    <string name="car_subtitles">Subtitles</string>
+    <string name="car_off">Off</string>
+    <string name="car_auto">Automatic</string>
+    <string name="car_track">Track %1$d</string>
+    <string name="car_selected">Selected</string>
+    <string name="car_no_tracks">No tracks available</string>
     <string name="cant_play">Can\'t play this (%1$s)</string>
 
     <!-- Android Auto map -->

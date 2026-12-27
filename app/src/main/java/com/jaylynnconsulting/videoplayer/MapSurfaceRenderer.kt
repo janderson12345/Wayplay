@@ -16,6 +16,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -101,6 +102,7 @@ class MapSurfaceRenderer(
     var onStateChanged: (() -> Unit)? = null
 
     val isParked: Boolean get() = parked
+    val parkedPlayer: Player? get() = controller?.takeIf { resumed && parked && !destroyed && hasActivePlayback }
 
     /** Something is loaded in the player and has not failed, so the video window applies. */
     val hasActivePlayback: Boolean
@@ -301,6 +303,21 @@ class MapSurfaceRenderer(
         }
     }
 
+    override fun onClick(x: Float, y: Float) = runOnMain {
+        if (!videoShowing || parkedPlayer == null || !x.isFinite() || !y.isFinite()) return@runOnMain
+        val view = playerView ?: return@runOnMain
+        // The projection host sends a completed tap, not touch events to the Presentation.
+        val now = SystemClock.uptimeMillis()
+        for (action in intArrayOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val event = MotionEvent.obtain(now, now, action, x - view.left, y - view.top, 0)
+            try {
+                view.dispatchTouchEvent(event)
+            } finally {
+                event.recycle()
+            }
+        }
+    }
+
     override fun onScroll(distanceX: Float, distanceY: Float) {
         runOnMain {
             if (videoShowing) return@runOnMain
@@ -377,7 +394,12 @@ class MapSurfaceRenderer(
         presentation.window?.addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED)
         val root = FrameLayout(presentation.context)
         LayoutInflater.from(presentation.context).inflate(R.layout.view_car_surface, root, true)
-        playerView = root.findViewById(R.id.car_player)
+        playerView = root.findViewById<PlayerView>(R.id.car_player).apply {
+            setShowPreviousButton(false)
+            setShowNextButton(false)
+            // Detached popup windows cannot receive car surface clicks. Use the car menu instead.
+            findViewById<View>(androidx.media3.ui.R.id.exo_settings)?.visibility = View.GONE
+        }
         val map = MapView(presentation.context)
         root.addView(
             map, 0,
@@ -747,6 +769,7 @@ class MapSurfaceRenderer(
             stopFling()
             if (view.player !== player) view.player = player
             if (view.visibility != View.VISIBLE) view.visibility = View.VISIBLE
+            if (!videoShowing && carContext.carAppApiLevel >= 5) view.showController()
             if (map.visibility != View.INVISIBLE) map.visibility = View.INVISIBLE
         } else {
             view?.let {

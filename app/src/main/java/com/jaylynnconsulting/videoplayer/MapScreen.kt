@@ -45,6 +45,7 @@ class MapScreen(
     )
 
     private var setup: CarServerSetup? = null
+    private var controls: PlaybackMenu? = null
 
     private fun openServerSetup() {
         if (setup != null) return
@@ -93,6 +94,7 @@ class MapScreen(
     fun onRendererChanged() {
         if (screenDestroyed) return
         if (!renderer.isParked) setup?.finish()
+        if (renderer.parkedPlayer == null) controls?.finish()
         val active = renderer.hasActivePlayback
         val starting = renderer.isStartingPlayback
         if (!active && !starting) {
@@ -157,6 +159,16 @@ class MapScreen(
         if (videoWindow) {
             // Parked with a film: let the driver pick another one without going to the phone.
             actionStrip.addAction(libraryAction())
+            actionStrip.addAction(Action.Builder()
+                .setTitle(carContext.getString(R.string.car_controls))
+                .setIcon(actionIcon(R.drawable.ic_car_controls))
+                .setOnClickListener {
+                    if (renderer.parkedPlayer != null && controls == null) {
+                        val menu = PlaybackMenu(carContext) { renderer.parkedPlayer }
+                        controls = menu
+                        screenManager.pushForResult(menu) { controls = null }
+                    }
+                }.build())
         } else {
             actionStrip.addAction(recenterAction())
         }
