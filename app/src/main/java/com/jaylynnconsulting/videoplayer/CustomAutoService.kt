@@ -386,10 +386,8 @@ class CustomAutoService : MediaSessionService() {
 			.setArtworkData(artwork, MediaMetadata.PICTURE_TYPE_FRONT_COVER).build()
 		val updatedItem = player.currentMediaItem!!.buildUpon().setTag(playing.copy(useCarPoster = true))
 			.setMediaMetadata(metadata).build()
-		val position = player.currentPosition
 		player.replaceMediaItem(index, updatedItem)
-		player.seekTo(position)
-		Log.i(TAG, "Motion artwork updated: item=${playing.item.id}, bytes=${artwork.size}, index=$index, positionMs=$position")
+		Log.i(TAG, "Motion artwork updated: item=${playing.item.id}, bytes=${artwork.size}, index=$index, positionMs=${player.currentPosition}")
 	}
 
 	private fun ExoPlayer.playbackStateName(): String = when (playbackState) {
