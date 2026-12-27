@@ -3,7 +3,6 @@
     <string name="app_name">Video Player</string>
     <string name="your_library">YOUR LIBRARY</string>
     <string name="home_subtitle">Your servers and favorite videos, all in one place.</string>
-    <string name="grant_car_speed_permission">Enable driving poster updates</string>
 
     <string name="add_server">Add a server</string>
     <string name="youtube_detail">Search and watch</string>

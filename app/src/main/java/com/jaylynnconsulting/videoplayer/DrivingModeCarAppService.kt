@@ -61,6 +61,8 @@ class DrivingModeCarAppService : CarAppService() {
 
         override fun onCreateScreen(intent: Intent): Screen {
             Log.i(TAG, "Car app screen opened: host=${carContext.hostInfo?.packageName}, carApiLevel=${carContext.carAppApiLevel}")
+            carSpeedPermissionGranted = ContextCompat.checkSelfPermission(carContext, CAR_SPEED_PERMISSION) == PackageManager.PERMISSION_GRANTED
+            if (carSpeedPermissionGranted) startSpeedListener(carContext)
             return object : Screen(carContext) {
                 override fun onGetTemplate(): Template {
                     val isSubscribed = carSpeedPermissionGranted && speedListener != null
@@ -84,18 +86,6 @@ class DrivingModeCarAppService : CarAppService() {
                     }
                     val items = ItemList.Builder()
                         .addItem(row.build())
-                        .addItem(
-                            Row.Builder()
-                                .setTitle("Close speed access")
-                                .addText("Return to Android Auto")
-                                .setOnClickListener(
-                                    ParkedOnlyOnClickListener.create {
-                                        Log.i(TAG, "Closing speed access car screen")
-                                        carContext.finishCarApp()
-                                    },
-                                )
-                                .build(),
-                        )
                         .build()
                     return ListTemplate.Builder()
                         .setHeader(

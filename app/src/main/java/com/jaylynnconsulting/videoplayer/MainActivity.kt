@@ -3,14 +3,11 @@ package com.jaylynnconsulting.videoplayer
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.os.Bundle
-import android.util.Log
 import android.view.Display
 import android.view.View
 import android.view.ViewGroup
 import android.widget.BaseAdapter
-import android.widget.Button
 import android.widget.GridView
 import android.widget.ImageView
 import android.widget.TextView
@@ -20,7 +17,6 @@ class MainActivity : Activity() {
     private class Tile(val name: String, val detail: String, val color: Int, val icon: Int, val open: () -> Unit)
 
     private var tiles = emptyList<Tile>()
-    private lateinit var speedPermissionButton: Button
 
     private val adapter = object : BaseAdapter() {
         override fun getCount() = tiles.size
@@ -43,11 +39,6 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         findViewById<View>(R.id.root).clearOfBars()
-        speedPermissionButton = findViewById(R.id.speed_permission)
-        speedPermissionButton.setOnClickListener {
-            Log.i(TAG, "Requesting car speed permission from the phone")
-            requestPermissions(arrayOf(CAR_SPEED_PERMISSION), SPEED_PERMISSION_REQUEST)
-        }
         findViewById<GridView>(R.id.grid).apply {
             adapter = this@MainActivity.adapter
             setOnItemClickListener { _, _, at, _ -> tiles[at].open() }
@@ -56,7 +47,6 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
-        updateSpeedPermissionButton()
         tiles = Servers(this).list().map { server ->
             val color = if (server.kind == Kind.PLEX) R.color.plex else R.color.jellyfin
             val icon = if (server.kind == Kind.PLEX) R.drawable.ic_plex else R.drawable.ic_jellyfin
@@ -66,20 +56,6 @@ class MainActivity : Activity() {
         } + Tile("YouTube", getString(R.string.youtube_detail), R.color.youtube, R.drawable.ic_youtube, ::youTube) +
             Tile(getString(R.string.add_server), "Plex or Jellyfin", R.color.add, R.drawable.ic_add, ::add)
         adapter.notifyDataSetChanged()
-    }
-
-    @Deprecated("Deprecated in Android")
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == SPEED_PERMISSION_REQUEST) {
-            val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
-            Log.i(TAG, "Phone car speed permission result: granted=$granted")
-            updateSpeedPermissionButton()
-        }
-    }
-
-    private fun updateSpeedPermissionButton() {
-        speedPermissionButton.visibility = if (checkSelfPermission(CAR_SPEED_PERMISSION) == PackageManager.PERMISSION_GRANTED) View.GONE else View.VISIBLE
     }
 
     private fun add() {
@@ -101,11 +77,5 @@ class MainActivity : Activity() {
 
     private fun say(text: Int) {
         AlertDialog.Builder(this).setMessage(text).setPositiveButton(android.R.string.ok, null).show()
-    }
-
-    companion object {
-        private const val TAG = "MainActivity"
-        private const val CAR_SPEED_PERMISSION = "com.google.android.gms.permission.CAR_SPEED"
-        private const val SPEED_PERMISSION_REQUEST = 7001
     }
 }

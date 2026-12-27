@@ -35,14 +35,6 @@
         android:textColor="@color/muted"
         android:textSize="14sp" />
 
-    <Button
-        android:id="@+id/speed_permission"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="8dp"
-        android:text="@string/grant_car_speed_permission"
-        android:visibility="gone" />
-
     <GridView
         android:id="@+id/grid"
         android:layout_width="match_parent"
