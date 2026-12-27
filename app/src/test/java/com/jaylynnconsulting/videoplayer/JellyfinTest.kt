@@ -68,7 +68,7 @@ class JellyfinTest {
         answer("/UserItems/Resume", """{"Items":[]}""")
         api().home()
         assertEquals(
-            """MediaBrowser Client="Video Player", Device="Pixel 10", DeviceId="id-1", Version="0.1", Token="tok"""",
+            """MediaBrowser Client="Wayplay", Device="Pixel 10", DeviceId="id-1", Version="0.1", Token="tok"""",
             asked.last().auth,
         )
     }

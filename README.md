@@ -1,4 +1,4 @@
-# Map
+# Wayplay
 
 An Android app, in Kotlin, that shows an OpenStreetMap map of where you are on Android Auto, and plays the films and
 shows on your own Plex and Jellyfin servers, on the phone and on the Android Auto screen while parked.
@@ -15,8 +15,8 @@ shows on your own Plex and Jellyfin servers, on the phone and on the Android Aut
   map surface. A button on the video window reopens the library to choose another film. If the car starts moving, the
   location goes missing or stale, or location permission is turned off, the map comes straight back and the video
   pauses; stopping brings the video back and it carries on. A film started on the phone shows in the same window.
-- **Phone launch:** Map opens the library directly when one server is saved. Back returns to server management.
-  With zero or multiple servers the phone opens the server picker. Android Auto has a single Map entry.
+- **Phone launch:** Wayplay opens the library directly when one server is saved. Back returns to server management.
+  With zero or multiple servers the phone opens the server picker. Android Auto has a single Wayplay entry.
 - **Signing in** is by code, so no password is typed in the app: Quick Connect for Jellyfin, plex.tv/link for Plex.
 - **Library:** what was left halfway, then the film and series libraries, with posters.
 - **Player:** ExoPlayer, full screen, with subtitles, the next episode, and the place kept on the server.

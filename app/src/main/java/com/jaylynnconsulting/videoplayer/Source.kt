@@ -35,7 +35,7 @@ enum class Moment { START, GOING, STOP }
 
 /** This phone, as a server lists it among its devices. */
 data class Client(val device: String, val deviceId: String, val version: String) {
-    companion object { const val APP = "Video Player" }
+    companion object { const val APP = "Wayplay" }
 }
 
 /** A server with videos. The screens only know this, not whether it's Jellyfin or Plex. All of it waits for the network. */
