@@ -14,8 +14,8 @@ import androidx.car.app.hardware.info.CarInfo
 import androidx.car.app.hardware.info.Speed
 import androidx.car.app.model.Action
 import androidx.car.app.model.Header
-import androidx.car.app.model.Pane
-import androidx.car.app.model.PaneTemplate
+import androidx.car.app.model.ItemList
+import androidx.car.app.model.ListTemplate
 import androidx.car.app.model.ParkedOnlyOnClickListener
 import androidx.car.app.model.Row
 import androidx.car.app.model.Template
@@ -82,16 +82,17 @@ class DrivingModeCarAppService : CarAppService() {
                             },
                         )
                     }
-                    val pane = Pane.Builder()
-                        .addRow(row.build())
+                    val items = ItemList.Builder()
+                        .addItem(row.build())
                         .build()
-                    return PaneTemplate.Builder(pane)
+                    return ListTemplate.Builder()
                         .setHeader(
                             Header.Builder()
                                 .setTitle("Video Player")
                                 .setStartHeaderAction(Action.APP_ICON)
                                 .build(),
                         )
+                        .setSingleList(items)
                         .build()
                 }
             }.also { speedScreen = it }
