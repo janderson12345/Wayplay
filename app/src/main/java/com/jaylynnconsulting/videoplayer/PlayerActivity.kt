@@ -2,6 +2,7 @@ package com.jaylynnconsulting.videoplayer
 
 import android.app.Activity
 import android.content.ComponentName
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
@@ -29,6 +30,7 @@ class PlayerActivity : Activity() {
     private lateinit var view: PlayerView
     private lateinit var status: TextView
     private lateinit var back: View
+    private lateinit var toServers: View
 
     private lateinit var server: String
     private lateinit var itemId: String
@@ -48,7 +50,13 @@ class PlayerActivity : Activity() {
         status = findViewById(R.id.status)
         back = findViewById(R.id.back)
         back.setOnClickListener { finish() }
-        view.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { showBack() })
+        toServers = findViewById(R.id.to_servers)
+        toServers.setOnClickListener {
+            // The start screen is still there underneath: this closes the player and the library on top of it.
+            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            finish()
+        }
+        view.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { showButtons() })
         if (Build.VERSION.SDK_INT >= 30) {
             window.insetsController?.apply {
                 hide(WindowInsets.Type.systemBars())
@@ -142,14 +150,16 @@ class PlayerActivity : Activity() {
 
     /** With the player's buttons, and while it's loading or can't play. */
     @OptIn(UnstableApi::class)
-    private fun showBack() {
-        back.visibility = if (view.isControllerFullyVisible || status.isVisible) View.VISIBLE else View.GONE
+    private fun showButtons() {
+        val shown = view.isControllerFullyVisible || status.isVisible
+        back.isVisible = shown
+        toServers.isVisible = shown
     }
 
     private fun say(text: String?) {
         status.text = text
         status.visibility = if (text == null) View.GONE else View.VISIBLE
-        showBack()
+        showButtons()
     }
 
     companion object {

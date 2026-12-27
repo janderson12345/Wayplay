@@ -39,6 +39,7 @@ dependencies {
     implementation("androidx.media3:media3-ui:1.11.2")
     implementation("androidx.media3:media3-inspector-frame:1.11.2")
     implementation("androidx.media:media:1.8.0")
+    implementation("org.osmdroid:osmdroid-android:6.1.20")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 
     testImplementation("junit:junit:4.13.2")

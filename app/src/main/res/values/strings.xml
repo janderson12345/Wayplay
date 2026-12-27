@@ -5,9 +5,6 @@
     <string name="home_subtitle">Your servers and favorite videos, all in one place.</string>
 
     <string name="add_server">Add a server</string>
-    <string name="youtube_detail">Search and watch</string>
-    <string name="no_youtube">The YouTube app isn\'t installed on this device.</string>
-    <string name="youtube_sign_in">Google doesn\'t allow signing in here. You can search and watch without an account.</string>
 
     <string name="add_kind">Add a %1$s server</string>
     <string name="address_example">jellyfin.example.com or 192.168.1.5:8096</string>
@@ -29,5 +26,29 @@
     <string name="remove_title">Remove this server?</string>
     <string name="remove_message">It\'s only taken off this app. Nothing on the server is deleted.</string>
     <string name="back">Back</string>
+    <string name="servers">Servers</string>
     <string name="cant_play">Can\'t play this (%1$s)</string>
+
+    <!-- Android Auto map -->
+    <string name="map_service_label">Map</string>
+    <string name="map_permission_title">Location</string>
+    <string name="map_permission_message">To show where you are on the map, allow this app to use your location.</string>
+    <string name="map_permission_message_phone">If no permission prompt appears, open Video Player on your phone and tap Allow for location. This screen closes by itself once location is allowed.</string>
+    <string name="map_permission_allow">Allow location</string>
+    <string name="map_waiting_for_location">Waiting for your location…</string>
+    <string name="map_video_paused">Video paused: it only plays while the car is parked.</string>
+    <string name="map_pan_hint">Press Select again to leave pan mode</string>
+    <string name="map_attribution">© OpenStreetMap contributors</string>
+
+    <!-- Android Auto video library (shown while parked) -->
+    <string name="car_library_choose_server">Choose a server</string>
+    <string name="car_library_no_servers">No servers yet</string>
+    <string name="car_library_no_servers_hint">Add a server in Video Player on your phone.</string>
+    <string name="car_library_server_removed">This server was removed</string>
+    <string name="car_library_error">Couldn\'t load</string>
+    <string name="car_library_more">Show more</string>
+    <string name="car_library_watched">Watched</string>
+    <string name="car_library_resume">Resume</string>
+    <string name="car_library_untitled">Untitled</string>
+    <string name="car_library_play_failed">Couldn\'t start the video</string>
 </resources>

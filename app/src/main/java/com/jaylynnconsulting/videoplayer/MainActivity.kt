@@ -1,10 +1,10 @@
 package com.jaylynnconsulting.videoplayer
 
+import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.os.Bundle
-import android.view.Display
 import android.view.View
 import android.view.ViewGroup
 import android.widget.BaseAdapter
@@ -12,7 +12,7 @@ import android.widget.GridView
 import android.widget.ImageView
 import android.widget.TextView
 
-/** The start screen: the servers added, YouTube, and a tile to add a server. */
+/** The start screen: the servers added and a tile to add a server. */
 class MainActivity : Activity() {
     private class Tile(val name: String, val detail: String, val color: Int, val icon: Int, val open: () -> Unit)
 
@@ -43,6 +43,18 @@ class MainActivity : Activity() {
             adapter = this@MainActivity.adapter
             setOnItemClickListener { _, _, at, _ -> tiles[at].open() }
         }
+        // The car map needs the phone's location; Android may block asking from the car itself.
+        if (!hasLocationPermission()) {
+            requestPermissions(
+                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+                LOCATION_PERMISSION_REQUEST,
+            )
+        }
+    }
+
+    companion object {
+        const val LOCATION_PERMISSION_REQUEST = 1
+        const val OPEN_ADD_SERVER = "open_add_server"
     }
 
     override fun onStart() {
@@ -53,9 +65,23 @@ class MainActivity : Activity() {
             Tile(server.name, server.kind.label, color, icon) {
                 startActivity(Intent(this, LibraryActivity::class.java).putExtra(LibraryActivity.SERVER, server.id).putExtra(LibraryActivity.NAME, server.name))
             }
-        } + Tile("YouTube", getString(R.string.youtube_detail), R.color.youtube, R.drawable.ic_youtube, ::youTube) +
-            Tile(getString(R.string.add_server), "Plex or Jellyfin", R.color.add, R.drawable.ic_add, ::add)
+        } + Tile(getString(R.string.add_server), "Plex or Jellyfin", R.color.add, R.drawable.ic_add, ::add)
         adapter.notifyDataSetChanged()
+        showRequestedAddDialog(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        showRequestedAddDialog(intent)
+    }
+
+    private fun showRequestedAddDialog(intent: Intent) {
+        if (!intent.getBooleanExtra(OPEN_ADD_SERVER, false)) return
+        intent.removeExtra(OPEN_ADD_SERVER)
+        findViewById<View>(R.id.root).post {
+            if (!isFinishing) add()
+        }
     }
 
     private fun add() {
@@ -67,15 +93,4 @@ class MainActivity : Activity() {
             .show()
     }
 
-    /** Google's own app, with the user's account in it. In the car, where one app can't open another, its site instead. */
-    private fun youTube() {
-        @Suppress("DEPRECATION")
-        if (windowManager.defaultDisplay.displayId != Display.DEFAULT_DISPLAY) return startActivity(Intent(this, YouTubeActivity::class.java))
-        val open = packageManager.getLaunchIntentForPackage("com.google.android.youtube") ?: return say(R.string.no_youtube)
-        startActivity(open)
-    }
-
-    private fun say(text: Int) {
-        AlertDialog.Builder(this).setMessage(text).setPositiveButton(android.R.string.ok, null).show()
-    }
 }

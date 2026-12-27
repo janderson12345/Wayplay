@@ -30,4 +30,18 @@
         android:background="?android:selectableItemBackgroundBorderless"
         android:contentDescription="@string/back"
         android:src="@drawable/ic_back" />
+
+    <Button
+        android:id="@+id/to_servers"
+        style="?android:attr/borderlessButtonStyle"
+        android:layout_width="wrap_content"
+        android:layout_height="72dp"
+        android:layout_gravity="top|end"
+        android:layout_margin="12dp"
+        android:paddingStart="20dp"
+        android:paddingEnd="20dp"
+        android:text="@string/servers"
+        android:textAllCaps="false"
+        android:textColor="@android:color/white"
+        android:textSize="20sp" />
 </FrameLayout>
