@@ -10,7 +10,7 @@ android {
 
     defaultConfig {
         // The name on Google Play: permanent once uploaded.
-        applicationId = "com.jaylynnconsulting.videoplayer"
+        applicationId = "com.jaylynnconsulting.wayplay"
         minSdk = 29          // Android 10+ on the phone; Android Auto's parked apps need Android 15+
         targetSdk = 36
         // release.ps1 passes the number (-PversionCode=...): Google Play refuses one it has already had.
