@@ -83,10 +83,10 @@ class MapSurfaceRenderer(
     private var resumed = false
     private var destroyed = false
 
-    private val gate = ParkedVideoGate()
-    private var gateTickerRunning = false
-    private var parked = false
-    var checkingAtStartup = true
+    //private val gate = ParkedVideoGate()
+    //private var gateTickerRunning = false
+    private var parked = true
+    var checkingAtStartup = false
         private set
     private var startupDeadline = 0L
     private var videoShowing = false
@@ -140,6 +140,7 @@ class MapSurfaceRenderer(
         }
     }
 
+/*
     private val gateTick = object : Runnable {
         override fun run() {
             if (destroyed || !resumed) {
@@ -150,7 +151,7 @@ class MapSurfaceRenderer(
             mainHandler.postDelayed(this, GATE_TICK_MS)
         }
     }
-
+*/
     init {
         lifecycle.addObserver(this)
     }
@@ -161,20 +162,20 @@ class MapSurfaceRenderer(
 
     override fun onResume(owner: LifecycleOwner) {
         resumed = true
-        startupDeadline = SystemClock.elapsedRealtime() + ParkedVideoGate.STALE_MS
+        startupDeadline = SystemClock.elapsedRealtime() //+ ParkedVideoGate.STALE_MS
         val map = mapView
         if (map != null && !mapResumed) {
             map.onResume()
             mapResumed = true
         }
-        startGateTicker()
-        evaluateGate(SystemClock.elapsedRealtime())
+        //startGateTicker()
+        //evaluateGate(SystemClock.elapsedRealtime())
     }
 
     override fun onPause(owner: LifecycleOwner) {
         resumed = false
-        stopGateTicker()
-        gate.reset()
+        //stopGateTicker()
+        //gate.reset()
         checkingAtStartup = true
         val wasParked = parked
         parked = false
@@ -190,14 +191,14 @@ class MapSurfaceRenderer(
     }
 
     override fun onStop(owner: LifecycleOwner) {
-        stopGateTicker()
+        //stopGateTicker()
         stopFling()
     }
 
     override fun onDestroy(owner: LifecycleOwner) {
         destroyed = true
         onStateChanged = null
-        stopGateTicker()
+        //stopGateTicker()
         stopFling()
         tearDownSurface()
         releaseController()
@@ -208,6 +209,7 @@ class MapSurfaceRenderer(
     }
 
     /** A new phone location: move the dot, and keep it in the middle while following it. */
+    /*
     fun onLocation(location: Location) {
         runOnMain {
             val copy = Location(location)
@@ -233,6 +235,7 @@ class MapSurfaceRenderer(
             }
         }
     }
+*/
 
     /** Centers on the phone's location again and follows it from now on. False when none is known yet. */
     fun recenter(): Boolean {
@@ -419,8 +422,8 @@ class MapSurfaceRenderer(
         if (resumed) {
             map.onResume()
             mapResumed = true
-            startGateTicker()
-            evaluateGate(SystemClock.elapsedRealtime())
+            //startGateTicker()
+            //evaluateGate(SystemClock.elapsedRealtime())
         }
         syncVideo()
     }
@@ -500,6 +503,7 @@ class MapSurfaceRenderer(
         virtualDisplay = null
     }
 
+/*
     private fun startGateTicker() {
         if (gateTickerRunning || destroyed) return
         gateTickerRunning = true
@@ -512,7 +516,8 @@ class MapSurfaceRenderer(
         gateTickerRunning = false
         mainHandler.removeCallbacks(gateTick)
     }
-
+*/
+/*
     /** Re-checks whether the car is parked; called on every fix and by the ticker. */
     private fun evaluateGate(nowMs: Long) {
         if (destroyed || !resumed) {
@@ -522,12 +527,12 @@ class MapSurfaceRenderer(
             if (changed) notifyStateChanged()
             return
         }
-        val hasPermission = carContext.hasLocationPermission()
-        val parkedNow = gate.isParked(nowMs, hasPermission)
+        val hasPermission = true //carContext.hasLocationPermission()
+        val parkedNow = true //gate.isParked(nowMs, hasPermission)
         val wasChecking = checkingAtStartup
-        if (parkedNow || gate.motionDetected || !hasPermission || nowMs >= startupDeadline) {
-            checkingAtStartup = false
-        }
+        //if (parkedNow || gate.motionDetected || !hasPermission || nowMs >= startupDeadline) {
+        //    checkingAtStartup = false
+        //}
         val wasParked = parked
         if (parkedNow != parked) Log.i(TAG, "Parked for video: $parkedNow")
         parked = parkedNow
@@ -584,7 +589,7 @@ class MapSurfaceRenderer(
         pausedByGate = true
         CarToast.makeText(carContext, R.string.map_video_paused, CarToast.LENGTH_LONG).show()
     }
-
+*/
     /** Asks the player to start [itemId] from [server]. Only while parked; works before the service connects. */
     fun startPlayback(server: String, itemId: String) {
         if (destroyed || !parked || startingPlayback) return

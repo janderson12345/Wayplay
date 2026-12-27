@@ -10,7 +10,7 @@ import android.location.LocationManager
 import android.os.Handler
 import android.os.Looper
 import androidx.core.content.ContextCompat
-
+/*
 /** True when the app may read the phone's location, even only approximately. */
 fun Context.hasLocationPermission(): Boolean =
     ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
@@ -105,3 +105,4 @@ class MapLocationTracker(private val context: Context, private val onLocation: (
         const val PERMISSION_RETRY_MS = 500L
     }
 }
+*/

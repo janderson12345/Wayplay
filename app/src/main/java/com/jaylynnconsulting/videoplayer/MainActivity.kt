@@ -45,6 +45,7 @@ class MainActivity : Activity() {
             adapter = this@MainActivity.adapter
             setOnItemClickListener { _, _, at, _ -> tiles[at].open() }
         }
+        /*
         // The car map needs the phone's location; Android may block asking from the car itself.
         if (!hasLocationPermission()) {
             requestPermissions(
@@ -52,6 +53,7 @@ class MainActivity : Activity() {
                 LOCATION_PERMISSION_REQUEST,
             )
         }
+        */
     }
 
     private companion object {
