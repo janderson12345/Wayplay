@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- For the sound to go on with the app off the screen, and the phone's own screen off. -->
@@ -14,7 +15,9 @@
     </queries>
 
     <!-- Plain http is allowed for a server at home; Address.kt refuses it for any other. -->
+    <!-- This CarAppService only reads vehicle speed; media browsing and voice search remain phone-side. -->
     <application
+        tools:ignore="MissingIntentFilterForMediaSearch,MissingMediaBrowserServiceIntentFilter"
         android:allowBackup="false"
         android:appCategory="video"
         android:dataExtractionRules="@xml/no_backup"
@@ -27,7 +30,11 @@
 
         <meta-data
             android:name="androidx.car.app.minCarApiLevel"
-            android:value="1" />
+            android:value="8" />
+
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
 
 
         <!-- Plays the video or, when its screen is gone, only the sound. Not exported: no other app can start it. -->
