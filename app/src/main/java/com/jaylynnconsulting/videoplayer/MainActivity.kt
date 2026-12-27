@@ -52,9 +52,8 @@ class MainActivity : Activity() {
         }
     }
 
-    companion object {
+    private companion object {
         const val LOCATION_PERMISSION_REQUEST = 1
-        const val OPEN_ADD_SERVER = "open_add_server"
     }
 
     override fun onStart() {
@@ -67,21 +66,6 @@ class MainActivity : Activity() {
             }
         } + Tile(getString(R.string.add_server), "Plex or Jellyfin", R.color.add, R.drawable.ic_add, ::add)
         adapter.notifyDataSetChanged()
-        showRequestedAddDialog(intent)
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        showRequestedAddDialog(intent)
-    }
-
-    private fun showRequestedAddDialog(intent: Intent) {
-        if (!intent.getBooleanExtra(OPEN_ADD_SERVER, false)) return
-        intent.removeExtra(OPEN_ADD_SERVER)
-        findViewById<View>(R.id.root).post {
-            if (!isFinishing) add()
-        }
     }
 
     private fun add() {

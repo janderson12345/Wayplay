@@ -5,8 +5,10 @@
     <string name="home_subtitle">Your servers and favorite videos, all in one place.</string>
 
     <string name="add_server">Add a server</string>
-    <string name="car_server_setup">Set up Plex or Jellyfin on your phone</string>
-    <string name="car_server_phone_hint">Continue on your phone while parked. If needed, open Video Player and tap Add a server.</string>
+    <string name="car_server_setup">Plex or Jellyfin</string>
+    <string name="car_server_address">Enter your Jellyfin server address</string>
+    <string name="car_jellyfin_approve">In Jellyfin on a signed-in device, open Quick Connect and enter this code.</string>
+    <string name="car_plex_approve">Go to plex.tv/link on another device and enter this code.</string>
 
     <string name="add_kind">Add a %1$s server</string>
     <string name="address_example">jellyfin.example.com or 192.168.1.5:8096</string>
@@ -45,7 +47,7 @@
     <!-- Android Auto video library (shown while parked) -->
     <string name="car_library_choose_server">Choose a server</string>
     <string name="car_library_no_servers">No servers yet</string>
-    <string name="car_library_no_servers_hint">Add a server in Video Player on your phone.</string>
+    <string name="car_library_no_servers_hint">Select Add a server to connect your library.</string>
     <string name="car_library_server_removed">This server was removed</string>
     <string name="car_library_error">Couldn\'t load</string>
     <string name="car_library_more">Show more</string>
