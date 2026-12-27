@@ -112,10 +112,12 @@ class MapScreen(
     }
 
     init {
+        renderer.onTrackMenu = ::openControls
         carContext.onBackPressedDispatcher.addCallback(this, backCallback)
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onDestroy(owner: LifecycleOwner) {
                 screenDestroyed = true
+                renderer.onTrackMenu = null
                 library.close()
                 mainHandler.removeCallbacksAndMessages(null)
             }
@@ -189,21 +191,21 @@ class MapScreen(
         }
     }
 
+    private fun openControls(type: Int?) {
+        if (renderer.parkedPlayer == null || controls != null || currentMode() != CarWindow.VIDEO) return
+        val menu = PlaybackMenu(carContext, type) { renderer.parkedPlayer }
+        controls = menu
+        screenManager.pushForResult(menu) { controls = null }
+    }
+
     private fun mapTemplate(videoWindow: Boolean): NavigationTemplate {
         val actionStrip = ActionStrip.Builder()
         if (videoWindow) {
             // Parked with a film: let the driver pick another one without going to the phone.
             actionStrip.addAction(libraryAction())
             actionStrip.addAction(Action.Builder()
-                .setTitle(carContext.getString(R.string.car_controls))
                 .setIcon(actionIcon(R.drawable.ic_car_controls))
-                .setOnClickListener {
-                    if (renderer.parkedPlayer != null && controls == null) {
-                        val menu = PlaybackMenu(carContext) { renderer.parkedPlayer }
-                        controls = menu
-                        screenManager.pushForResult(menu) { controls = null }
-                    }
-                }.build())
+                .setOnClickListener { openControls(null) }.build())
         } else {
             actionStrip.addAction(recenterAction())
         }

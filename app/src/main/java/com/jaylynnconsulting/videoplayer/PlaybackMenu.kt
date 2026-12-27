@@ -17,8 +17,7 @@ import androidx.media3.ui.DefaultTrackNameProvider
 
 /** Host-rendered controls also work with the car's rotary input. */
 @OptIn(UnstableApi::class)
-class PlaybackMenu(context: CarContext, private val current: () -> Player?) : Screen(context) {
-    private var type: Int? = null
+class PlaybackMenu(context: CarContext, private var type: Int?, private val current: () -> Player?) : Screen(context) {
     private val names = DefaultTrackNameProvider(context.resources)
 
     override fun onGetTemplate(): ListTemplate {
@@ -47,12 +46,12 @@ class PlaybackMenu(context: CarContext, private val current: () -> Player?) : Sc
                 finish()
             }
             if (player.isCurrentMediaItemSeekable) {
-                option(carContext.getString(R.string.car_rewind, player.seekBackIncrement / 1000)) {
-                    it.seekBack()
+                option(carContext.getString(R.string.car_rewind, MovieOverlay.BACK_SECONDS)) {
+                    it.skipSeconds(-MovieOverlay.BACK_SECONDS)
                     finish()
                 }
-                option(carContext.getString(R.string.car_forward, player.seekForwardIncrement / 1000)) {
-                    it.seekForward()
+                option(carContext.getString(R.string.car_forward, MovieOverlay.FORWARD_SECONDS)) {
+                    it.skipSeconds(MovieOverlay.FORWARD_SECONDS)
                     finish()
                 }
             }
