@@ -1,6 +1,7 @@
 package com.jaylynnconsulting.videoplayer
 
 import android.content.Intent
+import android.util.Log
 import androidx.car.app.CarAppService
 import androidx.car.app.CarContext
 import androidx.car.app.Screen
@@ -20,11 +21,14 @@ import androidx.core.content.ContextCompat
  */
 class DrivingModeCarAppService : CarAppService() {
 
+    private var loggedSpeedCallback = false
+
     override fun createHostValidator(): HostValidator =
         HostValidator.ALLOW_ALL_HOSTS_VALIDATOR
 
     override fun onCreateSession(): Session = object : Session() {
         override fun onCreateScreen(intent: Intent): Screen {
+            Log.i(TAG, "Car app session created; registering vehicle speed listener")
             startSpeedListener(carContext)
             return object : Screen(carContext) {
                 override fun onGetTemplate(): Template =
@@ -42,9 +46,17 @@ class DrivingModeCarAppService : CarAppService() {
             val rawValue = speed.rawSpeedMetersPerSecond
             val isMoving = rawValue.status == CarValue.STATUS_SUCCESS &&
                 (rawValue.value ?: 0f) > 0.5f
+            if (!loggedSpeedCallback) {
+                Log.i(TAG, "First vehicle speed callback: status=${rawValue.status}, speed=${rawValue.value} m/s")
+                loggedSpeedCallback = true
+            }
             CustomAutoService.instance?.setDrivingMode(isMoving)
         }
 
         carInfo.addSpeedListener(ContextCompat.getMainExecutor(carContext), listener)
+    }
+
+    companion object {
+        private const val TAG = "DrivingModeCarApp"
     }
 }

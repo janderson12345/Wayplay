@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.media.MediaCodecList
 import android.os.Bundle
+import android.util.Log
 import androidx.annotation.OptIn
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.graphics.createBitmap
@@ -57,6 +58,7 @@ class CustomAutoService : MediaSessionService() {
     private var session: MediaSession? = null
     private lateinit var player: ExoPlayer
     private var isDrivingMode = false
+	private var snapshotDiagnosticLogged = false
 	private var carConnection: CarConnection? = null
 	private val carConnectionObserver = Observer<Int> { type ->
 		// PROJECTION = phone → Android Auto, NATIVE = AAOS
@@ -271,6 +273,7 @@ class CustomAutoService : MediaSessionService() {
 	fun setDrivingMode(isDriving: Boolean) {
 		if (isDrivingMode == isDriving) return
 		isDrivingMode = isDriving
+		Log.i(TAG, "Driving mode changed: $isDriving")
 		if (isDriving) startSnapshotLoop() else {
 			stopSnapshotLoop()
 			player.currentMediaItem.playing()?.let { updateSessionArtwork(it, isDriving = false) }
@@ -279,6 +282,7 @@ class CustomAutoService : MediaSessionService() {
 
 	private fun startSnapshotLoop() {
 		snapshotJob?.cancel()
+		snapshotDiagnosticLogged = false
 		snapshotJob = scope.launch {
 			while (isActive && isDrivingMode) {
 				val frame = try {
@@ -287,6 +291,10 @@ class CustomAutoService : MediaSessionService() {
 					throw e
 				} catch (_: Exception) {
 					null
+				}
+				if (!snapshotDiagnosticLogged) {
+					Log.i(TAG, "First motion snapshot: ${frame?.size ?: 0} bytes; zero means poster fallback")
+					snapshotDiagnosticLogged = true
 				}
 				player.currentMediaItem.playing()?.let { playing ->
 					updateArtworkBytes(playing, frame ?: playing.getDrivingModePoster() ?: playing.poster)
@@ -342,6 +350,7 @@ class CustomAutoService : MediaSessionService() {
     }
 
     companion object {
+		private const val TAG = "CustomAutoService"
 		@Volatile var instance: CustomAutoService? = null
 		private set
 

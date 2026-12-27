@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.ComponentName
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
@@ -29,6 +30,7 @@ import kotlin.coroutines.resume
 
 /** The screen of the player in [CustomAutoService]: it says which film, and shows the picture and the buttons. */
 class PlayerActivity : Activity() {
+    private var pixelCopyDiagnosticLogged = false
     private var connection: ListenableFuture<MediaController>? = null
     private lateinit var view: PlayerView
     private lateinit var status: TextView
@@ -128,10 +130,22 @@ class PlayerActivity : Activity() {
 
     @OptIn(UnstableApi::class)
     private suspend fun capturePlayerFrame(): ByteArray? {
-        val surface = view.videoSurfaceView as? android.view.SurfaceView ?: return null
+        val surface = view.videoSurfaceView as? android.view.SurfaceView ?: run {
+            if (!pixelCopyDiagnosticLogged) {
+                Log.w(TAG, "Motion snapshot unavailable: video view is not a SurfaceView")
+                pixelCopyDiagnosticLogged = true
+            }
+            return null
+        }
         val width = surface.width
         val height = surface.height
-        if (width <= 0 || height <= 0) return null
+        if (width <= 0 || height <= 0) {
+            if (!pixelCopyDiagnosticLogged) {
+                Log.w(TAG, "Motion snapshot unavailable: video surface size is ${width}x$height")
+                pixelCopyDiagnosticLogged = true
+            }
+            return null
+        }
         val scale = minOf(480f / width, 480f / height, 1f)
         val bitmap = createBitmap((width * scale).toInt().coerceAtLeast(1), (height * scale).toInt().coerceAtLeast(1))
         return try {
@@ -140,14 +154,30 @@ class PlayerActivity : Activity() {
                     if (continuation.isActive) continuation.resume(result)
                 }, android.os.Handler(android.os.Looper.getMainLooper()))
             }
-            if (result != android.view.PixelCopy.SUCCESS) return null
+            if (result != android.view.PixelCopy.SUCCESS) {
+                if (!pixelCopyDiagnosticLogged) {
+                    Log.w(TAG, "PixelCopy failed with result $result")
+                    pixelCopyDiagnosticLogged = true
+                }
+                return null
+            }
+            if (!pixelCopyDiagnosticLogged) {
+                Log.i(TAG, "PixelCopy captured a motion frame")
+                pixelCopyDiagnosticLogged = true
+            }
             withContext(Dispatchers.Default) {
                 java.io.ByteArrayOutputStream().use { out ->
                     bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 70, out)
                     out.toByteArray()
                 }
             }
-        } catch (_: Exception) { null } finally { bitmap.recycle() }
+        } catch (e: Exception) {
+            if (!pixelCopyDiagnosticLogged) {
+                Log.w(TAG, "Motion frame capture threw ${e.javaClass.simpleName}", e)
+                pixelCopyDiagnosticLogged = true
+            }
+            null
+        } finally { bitmap.recycle() }
     }
 
     private val messages = object : MediaController.Listener {
@@ -173,6 +203,7 @@ class PlayerActivity : Activity() {
     }
 
     companion object {
+        private const val TAG = "PlayerActivity"
         const val SERVER = "server"
         const val ITEM = "item"
     }

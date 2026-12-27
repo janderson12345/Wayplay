@@ -25,6 +25,10 @@
         android:theme="@style/AppTheme"
         android:usesCleartextTraffic="true">
 
+        <meta-data
+            android:name="androidx.car.app.minCarApiLevel"
+            android:value="1" />
+
 
         <!-- Plays the video or, when its screen is gone, only the sound. Not exported: no other app can start it. -->
         <service
