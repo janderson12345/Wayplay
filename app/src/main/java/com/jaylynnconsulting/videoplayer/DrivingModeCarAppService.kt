@@ -35,6 +35,7 @@ class DrivingModeCarAppService : CarAppService() {
     private var speedCallbackCount = 0
     private var carInfo: CarInfo? = null
     private var speedListener: OnCarDataAvailableListener<Speed>? = null
+    private var carSpeedPermissionGranted = false
 
     override fun createHostValidator(): HostValidator =
         if (BuildConfig.DEBUG) {
@@ -52,7 +53,6 @@ class DrivingModeCarAppService : CarAppService() {
             lifecycle.addObserver(LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_CREATE) {
                     Log.i(TAG, "Car service session created: host=${carContext.hostInfo?.packageName}, carApiLevel=${carContext.carAppApiLevel}")
-                    startSpeedListener(carContext)
                 } else if (event == Lifecycle.Event.ON_DESTROY) {
                     stopSpeedListener()
                 }
@@ -61,14 +61,13 @@ class DrivingModeCarAppService : CarAppService() {
 
         override fun onCreateScreen(intent: Intent): Screen {
             Log.i(TAG, "Car app screen opened: host=${carContext.hostInfo?.packageName}, carApiLevel=${carContext.carAppApiLevel}")
-            startSpeedListener(carContext)
             return object : Screen(carContext) {
                 override fun onGetTemplate(): Template {
-                    val isSubscribed = speedListener != null
+                    val isSubscribed = carSpeedPermissionGranted && speedListener != null
                     val message = if (isSubscribed) {
-                        "Driving poster speed access is active. Return to Video Player for parked playback."
+                        "Car speed permission is granted and the listener is registered. Return to Video Player for parked playback."
                     } else {
-                        "Allow car speed access to update the still poster while driving."
+                        "Grant car speed access to update the still poster while driving."
                     }
                     val row = Row.Builder()
                         .setTitle(if (isSubscribed) "Speed access active" else "Grant speed access")
@@ -115,7 +114,7 @@ class DrivingModeCarAppService : CarAppService() {
                 (rawValue.value ?: 0f) > 0.5f
             speedCallbackCount++
             val service = CustomAutoService.instance
-            Log.i(TAG, "Vehicle speed callback #$speedCallbackCount: status=${rawValue.status}, speed=${rawValue.value} m/s, moving=$isMoving, mediaService=${service != null}")
+            Log.i(TAG, "Vehicle speed callback #$speedCallbackCount: status=${speedStatusName(rawValue.status)}(${rawValue.status}), speed=${rawValue.value} m/s, moving=$isMoving, mediaService=${service != null}")
             if (service == null) {
                 Log.w(TAG, "Speed callback #$speedCallbackCount received with no CustomAutoService instance")
             } else {
@@ -140,8 +139,9 @@ class DrivingModeCarAppService : CarAppService() {
     private fun requestSpeedPermission(carContext: CarContext, onGranted: () -> Unit) {
         Log.i(TAG, "Requesting car speed permission from the car host")
         carContext.requestPermissions(listOf(CAR_SPEED_PERMISSION)) { granted, rejected ->
-            Log.i(TAG, "Car speed permission result: granted=${CAR_SPEED_PERMISSION in granted}, rejected=${CAR_SPEED_PERMISSION in rejected}")
-            if (CAR_SPEED_PERMISSION in granted) onGranted()
+            carSpeedPermissionGranted = CAR_SPEED_PERMISSION in granted
+            Log.i(TAG, "Car speed permission result: granted=$carSpeedPermissionGranted, rejected=${CAR_SPEED_PERMISSION in rejected}")
+            if (carSpeedPermissionGranted) onGranted()
         }
     }
 
@@ -149,7 +149,16 @@ class DrivingModeCarAppService : CarAppService() {
         speedListener?.let { listener -> carInfo?.removeSpeedListener(listener) }
         speedListener = null
         carInfo = null
+        carSpeedPermissionGranted = false
         Log.i(TAG, "Vehicle speed listener stopped")
+    }
+
+    private fun speedStatusName(status: Int): String = when (status) {
+        CarValue.STATUS_SUCCESS -> "SUCCESS"
+        CarValue.STATUS_UNIMPLEMENTED -> "UNIMPLEMENTED"
+        CarValue.STATUS_UNAVAILABLE -> "UNAVAILABLE"
+        CarValue.STATUS_UNKNOWN -> "UNKNOWN"
+        else -> "STATUS_$status"
     }
 
     override fun onDestroy() {
