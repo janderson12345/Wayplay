@@ -84,6 +84,9 @@ class MapSurfaceRenderer(
     private val gate = ParkedVideoGate()
     private var gateTickerRunning = false
     private var parked = false
+    var checkingAtStartup = true
+        private set
+    private var startupDeadline = 0L
     private var videoShowing = false
     private var pausedByGate = false
     private var controllerFuture: ListenableFuture<MediaController>? = null
@@ -157,6 +160,7 @@ class MapSurfaceRenderer(
 
     override fun onResume(owner: LifecycleOwner) {
         resumed = true
+        startupDeadline = SystemClock.elapsedRealtime() + ParkedVideoGate.STALE_MS
         val map = mapView
         if (map != null && !mapResumed) {
             map.onResume()
@@ -170,6 +174,7 @@ class MapSurfaceRenderer(
         resumed = false
         stopGateTicker()
         gate.reset()
+        checkingAtStartup = true
         val wasParked = parked
         parked = false
         stopFling()
@@ -501,7 +506,12 @@ class MapSurfaceRenderer(
             if (changed) notifyStateChanged()
             return
         }
-        val parkedNow = gate.isParked(nowMs, carContext.hasLocationPermission())
+        val hasPermission = carContext.hasLocationPermission()
+        val parkedNow = gate.isParked(nowMs, hasPermission)
+        val wasChecking = checkingAtStartup
+        if (parkedNow || gate.motionDetected || !hasPermission || nowMs >= startupDeadline) {
+            checkingAtStartup = false
+        }
         val wasParked = parked
         if (parkedNow != parked) Log.i(TAG, "Parked for video: $parkedNow")
         parked = parkedNow
@@ -522,7 +532,7 @@ class MapSurfaceRenderer(
             pauseForGate()
         }
         syncVideo()
-        if (parkedNow != wasParked) notifyStateChanged()
+        if (parkedNow != wasParked || checkingAtStartup != wasChecking) notifyStateChanged()
     }
 
     /**

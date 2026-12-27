@@ -37,7 +37,9 @@ class MapScreen(
         onChanged = { if (!screenDestroyed) invalidate() },
         onPlay = { server, item -> chooseVideo(server, item) },
         onAddServer = {
-            if (renderer.isParked && !renderer.isStartingPlayback) {
+            if (renderer.checkingAtStartup) {
+                CarToast.makeText(carContext, R.string.map_waiting_for_location, CarToast.LENGTH_SHORT).show()
+            } else if (renderer.isParked && !renderer.isStartingPlayback) {
                 carContext.startActivity(
                     Intent(carContext, MainActivity::class.java)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -82,7 +84,7 @@ class MapScreen(
     }
 
     private fun currentMode(): CarWindow =
-        carWindow(renderer.isParked, renderer.hasActivePlayback, libraryOpen)
+        carWindow(renderer.isParked, renderer.hasActivePlayback, libraryOpen, renderer.checkingAtStartup)
 
     /** Called by the renderer when parked state or playback changes. */
     fun onRendererChanged() {
@@ -110,6 +112,10 @@ class MapScreen(
     }
 
     private fun chooseVideo(server: String, item: Item) {
+        if (renderer.checkingAtStartup) {
+            CarToast.makeText(carContext, R.string.map_waiting_for_location, CarToast.LENGTH_SHORT).show()
+            return
+        }
         if (!renderer.isParked || renderer.isStartingPlayback) return
         startingTitle = item.name
         // Keep the browser (with its spinner) until the player really has the new item.
@@ -227,7 +233,10 @@ class MapScreen(
 /** The two car windows, chosen by motion: the map while moving, the video side while parked. */
 internal enum class CarWindow { MAP, VIDEO, BROWSER }
 
-internal fun carWindow(parked: Boolean, activePlayback: Boolean, libraryOpen: Boolean): CarWindow = when {
+internal fun carWindow(
+    parked: Boolean, activePlayback: Boolean, libraryOpen: Boolean, checkingAtStartup: Boolean = false,
+): CarWindow = when {
+    checkingAtStartup -> CarWindow.BROWSER
     !parked -> CarWindow.MAP
     activePlayback && !libraryOpen -> CarWindow.VIDEO
     else -> CarWindow.BROWSER

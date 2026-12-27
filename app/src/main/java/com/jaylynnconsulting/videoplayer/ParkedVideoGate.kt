@@ -17,11 +17,14 @@ class ParkedVideoGate(
     private var stationarySinceMs: Long? = null
     private var stationaryFixes = 0
     private var lastFixAtMs = 0L
+    var motionDetected = false
+        private set
 
     /** A fresh location fix arrived now. Pass the provider's speed only when it has one. */
     fun onLocation(latitude: Double, longitude: Double, speedMps: Float?, nowMs: Long) {
         if (!latitude.isFinite() || !longitude.isFinite()) return
         val speed = validSpeed(speedMps) ?: speedFromPrevious(latitude, longitude, nowMs)
+        motionDetected = speed != null && speed > maxSpeedMps
         if (speed != null && speed <= maxSpeedMps) {
             if (stationarySinceMs == null) {
                 stationarySinceMs = nowMs
@@ -56,6 +59,7 @@ class ParkedVideoGate(
     }
 
     fun reset() {
+        motionDetected = false
         hasPreviousFix = false
         clearStationary()
         lastFixAtMs = 0L
