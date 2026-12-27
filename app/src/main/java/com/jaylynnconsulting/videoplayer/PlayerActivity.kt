@@ -40,6 +40,7 @@ class PlayerActivity : Activity() {
 
     /** Just opened: the film starts by itself. Back on the screen later, whatever is on goes on. */
     private var fresh = true
+    private var videoScreenVisible = true
 
     @OptIn(UnstableApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -65,6 +66,14 @@ class PlayerActivity : Activity() {
         super.onStart()
         Log.i(TAG, "PlayerActivity onStart: finishing=$isFinishing, playerViewInitialized=${::view.isInitialized}")
         if (isFinishing) return
+        videoScreenVisible = true
+        CustomAutoService.instance?.setVideoScreenVisible(true)
+        connection?.let { existing ->
+            if (!existing.isCancelled) {
+                if (existing.isDone) view.keepScreenOn = existing.get().isPlaying
+                return
+            }
+        }
         say(getString(R.string.loading))
         val connection = MediaController.Builder(this, SessionToken(this, ComponentName(this, CustomAutoService::class.java)))
             .setListener(messages)
@@ -76,16 +85,26 @@ class PlayerActivity : Activity() {
     /** Closed: it stops. Only off the screen: the sound goes on, with its buttons among the notifications. */
     override fun onStop() {
         Log.i(TAG, "PlayerActivity onStop: finishing=$isFinishing, controllerConnected=${connection?.isDone == true && connection?.isCancelled == false}")
-        connection?.let {
-            if (isFinishing && it.isDone && !it.isCancelled) {
-                it.get().stop()
-                it.get().clearMediaItems()
+        if (isFinishing) {
+            videoScreenVisible = true
+            CustomAutoService.instance?.setVideoScreenVisible(true)
+            connection?.let {
+                if (it.isDone && !it.isCancelled) {
+                    it.get().stop()
+                    it.get().clearMediaItems()
+                }
+                if (::view.isInitialized) {
+                    view.player = null
+                    view.keepScreenOn = false
+                }
+                MediaController.releaseFuture(it)
             }
-            view.player = null
+            connection = null
+        } else {
+            videoScreenVisible = false
             view.keepScreenOn = false
-            MediaController.releaseFuture(it)
+            CustomAutoService.instance?.setVideoScreenVisible(false)
         }
-        connection = null
         super.onStop()
     }
 
@@ -98,6 +117,7 @@ class PlayerActivity : Activity() {
     private fun connected(player: MediaController) {
         view.player = player
         CustomAutoService.instance?.frameCaptor = { capturePlayerFrame() }
+        CustomAutoService.instance?.setVideoScreenVisible(videoScreenVisible)
         Log.i(TAG, "Frame captor registered: service=${CustomAutoService.instance != null}, surface=${view.videoSurfaceView?.javaClass?.simpleName}, mediaItem=${player.currentMediaItem?.mediaId}, playing=${player.isPlaying}")
         view.setShowSubtitleButton(true)   // (also for the ones inside the video)
         view.keepScreenOn = player.isPlaying

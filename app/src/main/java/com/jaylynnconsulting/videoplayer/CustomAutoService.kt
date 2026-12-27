@@ -54,8 +54,9 @@ class CustomAutoService : MediaSessionService() {
     private var work: Job? = null
     private var session: MediaSession? = null
     private lateinit var player: ExoPlayer
-    private var isDrivingMode = false
+    private var isMotionPosterCaptureEnabled = false
 	@Volatile private var isCarConnected = false
+	@Volatile private var isVideoScreenVisible = true
 	private var carConnection: CarConnection? = null
 	private val carConnectionObserver = Observer<Int> { type ->
 		// PROJECTION = phone → Android Auto, NATIVE = AAOS
@@ -63,7 +64,7 @@ class CustomAutoService : MediaSessionService() {
 			type == CarConnection.CONNECTION_TYPE_NATIVE
 		val connectionChanged = isCarConnected != inCar
 		isCarConnected = inCar
-		if (!inCar) setDrivingMode(false)
+		if (inCar) updateMotionCaptureMode() else setMotionPosterCaptureEnabled(false)
 		if (connectionChanged) {
 			Log.i(TAG, "Car connection changed: $inCar")
 			player.currentMediaItem.playing()?.let { updateSessionArtwork(it, useCarPoster = inCar) }
@@ -112,7 +113,7 @@ class CustomAutoService : MediaSessionService() {
 	fun platformSessionToken(): android.media.session.MediaSession.Token? = session?.platformToken
 
     override fun onDestroy() {
-        Log.i(TAG, "Media service destroyed; driving=$isDrivingMode, carConnected=$isCarConnected")
+        Log.i(TAG, "Media service destroyed; motionPosterCapture=$isMotionPosterCaptureEnabled, carConnected=$isCarConnected")
         scope.cancel()
         report(Moment.STOP)
         session?.release()
@@ -199,7 +200,8 @@ class CustomAutoService : MediaSessionService() {
         override fun onMediaItemTransition(item: MediaItem?, reason: Int) = report(Moment.START)
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            if (player.playbackState == Player.STATE_READY) report(Moment.GOING)
+				if (player.playbackState == Player.STATE_READY) report(Moment.GOING)
+				updateMotionCaptureMode()
         }
 
         /** Taken out of the player, for another or for none: this is how far it came. */
@@ -246,15 +248,24 @@ class CustomAutoService : MediaSessionService() {
         session?.broadcastCustomCommand(SessionCommand(what, Bundle.EMPTY), Bundle().apply { putString(MESSAGE, message) })
     }
 
-    /** Call this method when driving mode is detected */
-	fun setDrivingMode(isDriving: Boolean) {
-		if (isDrivingMode == isDriving) {
-			Log.d(TAG, "Driving mode callback unchanged: driving=$isDriving, player=${player.playbackStateName()}, frameCaptor=${frameCaptor != null}")
+	/** Android Auto hides parked-only video activities when motion starts. */
+	fun setVideoScreenVisible(visible: Boolean) {
+		isVideoScreenVisible = visible
+		updateMotionCaptureMode()
+	}
+
+	private fun updateMotionCaptureMode() {
+		setMotionPosterCaptureEnabled(isCarConnected && !isVideoScreenVisible && player.isPlaying)
+	}
+
+	private fun setMotionPosterCaptureEnabled(enabled: Boolean) {
+		if (isMotionPosterCaptureEnabled == enabled) {
+			Log.d(TAG, "Motion poster capture state unchanged: enabled=$enabled, player=${player.playbackStateName()}, frameCaptor=${frameCaptor != null}")
 			return
 		}
-		isDrivingMode = isDriving
-		Log.i(TAG, "Driving mode changed: driving=$isDriving, player=${player.playbackStateName()}, playing=${player.isPlaying}, carConnected=$isCarConnected, frameCaptor=${frameCaptor != null}")
-		if (isDriving) startSnapshotLoop() else {
+		isMotionPosterCaptureEnabled = enabled
+		Log.i(TAG, "Motion poster capture state changed: enabled=$enabled, player=${player.playbackStateName()}, playing=${player.isPlaying}, carConnected=$isCarConnected, videoScreenVisible=$isVideoScreenVisible, frameCaptor=${frameCaptor != null}")
+		if (enabled) startSnapshotLoop() else {
 			stopSnapshotLoop()
 			player.currentMediaItem.playing()?.let { updateSessionArtwork(it, useCarPoster = isCarConnected) }
 		}
@@ -266,7 +277,7 @@ class CustomAutoService : MediaSessionService() {
 		snapshotJob = scope.launch {
 			var lastArtworkUpdateMs = 0L
 			var captureNumber = 0
-			while (isActive && isDrivingMode) {
+			while (isActive && isMotionPosterCaptureEnabled) {
 				captureNumber++
 				val captureStartedMs = SystemClock.elapsedRealtime()
 				val frame = try {
@@ -293,7 +304,7 @@ class CustomAutoService : MediaSessionService() {
 				}
 				delay(SNAPSHOT_CAPTURE_INTERVAL_MS)
 			}
-			Log.i(TAG, "Motion snapshot loop ended: active=$isActive, driving=$isDrivingMode")
+			Log.i(TAG, "Motion snapshot loop ended: active=$isActive, enabled=$isMotionPosterCaptureEnabled")
 		}
 	}
 
