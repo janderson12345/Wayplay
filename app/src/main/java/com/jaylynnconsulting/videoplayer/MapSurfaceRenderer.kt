@@ -110,8 +110,6 @@ class MapSurfaceRenderer(
     /** A chosen film is being looked up and loaded; the browser shows its spinner. */
     val isStartingPlayback: Boolean get() = startingPlayback
 
-    val lastPlaybackError: String? get() = playbackError
-
     private var surfaceWidth = 0
     private var surfaceHeight = 0
     private var visibleArea: Rect? = null
@@ -713,6 +711,12 @@ class MapSurfaceRenderer(
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) = runOnMain {
+            // Reselecting the same item may reach READY without an item transition.
+            if (selectionInFlight && playbackState == Player.STATE_READY && hasActivePlayback) {
+                selectionInFlight = false
+                startingPlayback = false
+                notifyStateChanged()
+            }
             syncVideo()
         }
 

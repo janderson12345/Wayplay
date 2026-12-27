@@ -55,7 +55,6 @@ class MapScreen(
 
     /** True only while the driver is choosing in the library instead of watching the loaded film. */
     private var libraryOpen = false
-    private var lastStarting = false
     private var startingTitle: String? = null
     private var screenDestroyed = false
     private var inPanMode = false
@@ -88,7 +87,7 @@ class MapScreen(
     }
 
     private fun currentMode(): CarWindow =
-        carWindow(renderer.isParked, renderer.hasActivePlayback, libraryOpen, renderer.checkingAtStartup)
+        carWindow(renderer.isParked, renderer.hasActivePlayback, libraryOpen || renderer.isStartingPlayback, renderer.checkingAtStartup)
 
     /** Called by the renderer when parked state or playback changes. */
     fun onRendererChanged() {
@@ -96,16 +95,11 @@ class MapScreen(
         if (!renderer.isParked) setup?.finish()
         val active = renderer.hasActivePlayback
         val starting = renderer.isStartingPlayback
-        if (lastStarting && !starting && active && renderer.lastPlaybackError == null) {
-            // The chosen film is now in the player: leave the library spinner for the video window.
-            libraryOpen = false
-        }
         if (!active && !starting) {
             // With nothing loaded, the browser is just the parked view; there is nothing to return to.
             libraryOpen = false
         }
         if (!starting) startingTitle = null
-        lastStarting = starting
         var opened = false
         if (currentMode() == CarWindow.BROWSER && !library.isStarted()) {
             // open() invalidates through its own state change.
@@ -123,9 +117,9 @@ class MapScreen(
         }
         if (!renderer.isParked || renderer.isStartingPlayback) return
         startingTitle = item.name
-        // Keep the browser (with its spinner) until the player really has the new item.
-        libraryOpen = true
-        // The renderer redraws the screen itself when playback state changes.
+        // The controller can report the new item synchronously inside startPlayback.
+        // Only an explicit request to browse should keep the list over a loaded movie.
+        libraryOpen = false
         renderer.startPlayback(server, item.id)
     }
 
