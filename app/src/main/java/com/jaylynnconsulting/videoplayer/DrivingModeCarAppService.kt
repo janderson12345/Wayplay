@@ -86,15 +86,12 @@ class DrivingModeCarAppService : CarAppService() {
                         .addItem(row.build())
                         .addItem(
                             Row.Builder()
-                                .setTitle("Return to parked playback")
-                                .addText("Open the Video Player screen")
+                                .setTitle("Close speed access")
+                                .addText("Return to Android Auto")
                                 .setOnClickListener(
                                     ParkedOnlyOnClickListener.create {
-                                        Log.i(TAG, "Opening parked playback activity from car screen")
-                                        carContext.startActivity(
-                                            Intent(carContext, MainActivity::class.java)
-                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                                        )
+                                        Log.i(TAG, "Closing speed access car screen")
+                                        carContext.finishCarApp()
                                     },
                                 )
                                 .build(),
