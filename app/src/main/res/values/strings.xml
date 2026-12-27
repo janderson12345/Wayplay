@@ -5,6 +5,7 @@
     <string name="home_subtitle">Your servers and favorite videos, all in one place.</string>
 
     <string name="add_server">Add a server</string>
+    <string name="car_server_setup">Set up Plex or Jellyfin on your phone</string>
 
     <string name="add_kind">Add a %1$s server</string>
     <string name="address_example">jellyfin.example.com or 192.168.1.5:8096</string>

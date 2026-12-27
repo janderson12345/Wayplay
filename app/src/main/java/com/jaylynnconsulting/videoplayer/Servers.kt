@@ -1,6 +1,7 @@
 package com.jaylynnconsulting.videoplayer
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.Build
 import androidx.core.content.edit
 import org.json.JSONArray
@@ -16,6 +17,9 @@ data class Saved(val id: String, val kind: Kind, val name: String)
 /** The servers added and their sign-ins, kept in the app's private storage and out of backups. Passwords are never seen. */
 class Servers(context: Context) {
     private val kept = context.applicationContext.getSharedPreferences("servers", Context.MODE_PRIVATE)
+
+    fun observe(listener: SharedPreferences.OnSharedPreferenceChangeListener) = kept.registerOnSharedPreferenceChangeListener(listener)
+    fun stopObserving(listener: SharedPreferences.OnSharedPreferenceChangeListener) = kept.unregisterOnSharedPreferenceChangeListener(listener)
 
     val client: Client
         get() {

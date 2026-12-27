@@ -5,7 +5,6 @@ import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.car.app.CarContext
 import androidx.car.app.model.Action
-import androidx.car.app.model.ActionStrip
 import androidx.car.app.model.CarIcon
 import androidx.car.app.model.Header
 import androidx.car.app.model.ItemList
@@ -73,6 +72,10 @@ class CarLibrary(
     private var loadJob: Job? = null
     private var moreJob: Job? = null
     private var posterJob: Job? = null
+    private val servers = Servers(carContext)
+    private val serverChanges = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (!closed && key == "list") refreshRoot()
+    }
 
     fun isStarted() = started
 
@@ -80,6 +83,7 @@ class CarLibrary(
     fun open() {
         if (closed || started) return
         started = true
+        servers.observe(serverChanges)
         refreshRoot()
     }
 
@@ -95,6 +99,7 @@ class CarLibrary(
 
     fun close() {
         closed = true
+        servers.stopObserving(serverChanges)
         cancelLoads()
         scope.cancel()
     }
@@ -102,7 +107,7 @@ class CarLibrary(
     private fun refreshRoot() {
         cancelLoads()
         stack.clear()
-        val servers = Servers(carContext).list()
+        val servers = this.servers.list()
         when {
             servers.isEmpty() -> {
                 stack.addLast(
@@ -291,13 +296,20 @@ class CarLibrary(
             .setTitle(short(title, HEADER_MAX))
             .apply { if (showBack) setStartHeaderAction(Action.BACK) }
             .build()
-        if (level == null) {
-            return ListTemplate.Builder().setHeader(header).setLoading(true).withAddServerAction().build()
-        }
-        if (loading || (level is Level.Items && level.loading)) {
-            return ListTemplate.Builder().setHeader(header).setLoading(true).withAddServerAction().build()
+        if (level == null || loading || (level is Level.Items && level.loading)) {
+            return ListTemplate.Builder().setHeader(header).setLoading(true).build()
         }
         val list = ItemList.Builder()
+        if (level !is Level.Items || level.folder == null) {
+            list.addItem(
+                Row.Builder()
+                    .setTitle(carContext.getString(R.string.add_server))
+                    .addText(carContext.getString(R.string.car_server_setup))
+                    .setImage(CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_add)).build(), Row.IMAGE_TYPE_ICON)
+                    .setOnClickListener { onAddServer() }
+                    .build(),
+            )
+        }
         when (level) {
             is Level.Notice -> {
                 val row = Row.Builder()
@@ -328,21 +340,7 @@ class CarLibrary(
         return ListTemplate.Builder()
             .setHeader(header)
             .setSingleList(list.build())
-            .withAddServerAction()
             .build()
-    }
-
-    private fun ListTemplate.Builder.withAddServerAction() = apply {
-        setActionStrip(
-            ActionStrip.Builder()
-                .addAction(
-                    Action.Builder()
-                        .setTitle(carContext.getString(R.string.add_server))
-                        .setOnClickListener { onAddServer() }
-                        .build(),
-                )
-                .build(),
-        )
     }
 
     private fun addItems(list: ItemList.Builder, level: Level.Items) {
