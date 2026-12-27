@@ -13,7 +13,8 @@ android {
         applicationId = "com.jaylynnconsulting.videoplayer"
         minSdk = 29          // Android 10+ on the phone; Android Auto's parked apps need Android 15+
         targetSdk = 36
-        versionCode = 1
+        // release.ps1 passes the number (-PversionCode=...): Google Play refuses one it has already had.
+        versionCode = providers.gradleProperty("versionCode").orNull?.toInt() ?: 1
         versionName = "0.1"
     }
 
