@@ -65,7 +65,7 @@ class DrivingModeCarAppService : CarAppService() {
                 override fun onGetTemplate(): Template {
                     val isSubscribed = carSpeedPermissionGranted && speedListener != null
                     val message = if (isSubscribed) {
-                        "Car speed permission is granted and the listener is registered. Return to Video Player for parked playback."
+                        "Car speed permission is granted and the listener is registered."
                     } else {
                         "Grant car speed access to update the still poster while driving."
                     }
@@ -84,6 +84,21 @@ class DrivingModeCarAppService : CarAppService() {
                     }
                     val items = ItemList.Builder()
                         .addItem(row.build())
+                        .addItem(
+                            Row.Builder()
+                                .setTitle("Return to parked playback")
+                                .addText("Open the Video Player screen")
+                                .setOnClickListener(
+                                    ParkedOnlyOnClickListener.create {
+                                        Log.i(TAG, "Opening parked playback activity from car screen")
+                                        carContext.startActivity(
+                                            Intent(carContext, MainActivity::class.java)
+                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                        )
+                                    },
+                                )
+                                .build(),
+                        )
                         .build()
                     return ListTemplate.Builder()
                         .setHeader(
