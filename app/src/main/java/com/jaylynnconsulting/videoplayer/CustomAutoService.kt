@@ -4,16 +4,12 @@ import androidx.car.app.connection.CarConnection
 import androidx.lifecycle.Observer
 import android.app.PendingIntent
 import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
 import android.media.MediaCodecList
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.core.graphics.drawable.toBitmap
-import androidx.core.graphics.createBitmap
 import androidx.core.net.toUri
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -193,39 +189,8 @@ class CustomAutoService : MediaSessionService() {
         )
         .build()
 
-    private fun Playing.getDynamicPoster(): ByteArray {
-        return if (useCarPoster) {
-            getDrivingModePoster() ?: poster
-        } else {
-            poster
-        }
-    }
-
-    /** Simple high-contrast title card used while driving / on Android Auto. */
-    private fun Playing.getDrivingModePoster(): ByteArray? {
-        return try {
-            val size = 480
-            val bitmap = createBitmap(size, size)
-            val canvas = Canvas(bitmap)
-            canvas.drawColor(Color.BLACK)
-
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.WHITE
-                textAlign = Paint.Align.CENTER
-                textSize = 42f
-            }
-            // A title too long for the card: the server's poster is used instead.
-            if (paint.measureText(item.name) > size - 40) return null
-            canvas.drawText(item.name, size / 2f, size / 2f, paint)
-
-            ByteArrayOutputStream().use { out ->
-                bitmap.compress(Bitmap.CompressFormat.PNG, 90, out)
-                out.toByteArray()
-            }
-        } catch (e: Exception) {
-            null // fall back to the original poster
-        }
-    }
+    /** The card in the car shows the poster from the server. */
+    private fun Playing.getDynamicPoster(): ByteArray = poster
 
     private fun MediaItem?.playing() = this?.localConfiguration?.tag as? Playing
 
