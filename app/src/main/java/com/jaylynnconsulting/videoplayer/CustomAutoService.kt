@@ -62,7 +62,7 @@ class CustomAutoService : MediaSessionService() {
 		// PROJECTION = phone → Android Auto, NATIVE = AAOS
 		val inCar = type == CarConnection.CONNECTION_TYPE_PROJECTION ||
 			type == CarConnection.CONNECTION_TYPE_NATIVE
-		setDrivingMode(inCar)
+		if (!inCar) setDrivingMode(false)
 	}
 
     /** The server playing now, and its address. (Read by the player's loading threads.) */
