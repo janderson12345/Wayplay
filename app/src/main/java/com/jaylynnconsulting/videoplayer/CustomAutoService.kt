@@ -28,8 +28,13 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSession.MediaItemsWithStartPosition
-import androidx.media3.session.MediaSessionService
+import androidx.media3.session.LibraryResult
+import androidx.media3.session.MediaLibraryService
+import androidx.media3.session.MediaLibraryService.LibraryParams
+import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.SessionCommand
+import com.google.common.collect.ImmutableList
+import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
 import kotlinx.coroutines.CancellationException
@@ -50,13 +55,13 @@ import java.io.IOException
  * and only says which film; the address, the sign-in, the place reached and the next episode are looked after here.
  */
 @OptIn(UnstableApi::class)
-class CustomAutoService : MediaSessionService() {
+class CustomAutoService : MediaLibraryService() {
     /** What is on: goes along with the item in the player. */
     private class Playing(val server: String, val api: Source, val item: Item, val stream: Stream, val poster: ByteArray, val useCarPoster: Boolean = false)
 
     private val scope = MainScope()
     private var work: Job? = null
-    private var session: MediaSession? = null
+    private var session: MediaLibrarySession? = null
     private lateinit var player: ExoPlayer
     private var isDrivingMode = false
 	@Volatile private var isCarConnected = false
@@ -100,7 +105,7 @@ class CustomAutoService : MediaSessionService() {
             .build()
         player.addListener(listener)
         val open = PendingIntent.getActivity(this, 0, packageManager.getLaunchIntentForPackage(packageName), PendingIntent.FLAG_IMMUTABLE)
-        session = MediaSession.Builder(this, player).setCallback(callback).setSessionActivity(open).build()
+        session = MediaLibrarySession.Builder(this, player, callback).setSessionActivity(open).build()
         carConnection?.type?.observeForever(carConnectionObserver)
         scope.launch {
             while (true) {
@@ -110,7 +115,7 @@ class CustomAutoService : MediaSessionService() {
         }
     }
 
-    override fun onGetSession(controller: MediaSession.ControllerInfo) = session
+    override fun onGetSession(controller: MediaSession.ControllerInfo): MediaLibrarySession? = session
 
 	/** Platform token used by Android Auto's media playback template. */
 	fun platformSessionToken(): android.media.session.MediaSession.Token? = session?.platformToken
@@ -128,7 +133,41 @@ class CustomAutoService : MediaSessionService() {
         super.onDestroy()
     }
 
-    private val callback = object : MediaSession.Callback {
+    private val callback = object : MediaLibrarySession.Callback {
+        override fun onGetLibraryRoot(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<MediaItem>> {
+            val root = MediaItem.Builder()
+                .setMediaId(LIBRARY_ROOT)
+                .setMediaMetadata(
+                    MediaMetadata.Builder()
+                        .setTitle(getString(R.string.app_name))
+                        .setIsBrowsable(true)
+                        .setIsPlayable(false)
+                        .build(),
+                )
+                .build()
+            return Futures.immediateFuture(LibraryResult.ofItem(root, params))
+        }
+
+        override fun onGetChildren(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            parentId: String,
+            page: Int,
+            pageSize: Int,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
+            val children = if (parentId == LIBRARY_ROOT && page == 0) {
+                player.currentMediaItem?.let { ImmutableList.of(it) } ?: ImmutableList.of()
+            } else {
+                ImmutableList.of()
+            }
+            return Futures.immediateFuture(LibraryResult.ofItemList(children, params))
+        }
+
         /** A screen asks for a film by its server and id: that is looked up before the player gets it. */
         override fun onSetMediaItems(
             mediaSession: MediaSession, controller: MediaSession.ControllerInfo,
@@ -177,9 +216,11 @@ class CustomAutoService : MediaSessionService() {
         .setTag(this)
         .setUri(stream.url)
         .setMimeType(if (stream.hls) MimeTypes.APPLICATION_M3U8 else null)
+        .setRequestMetadata(MediaItem.RequestMetadata.Builder().setExtras(Bundle().apply { putString(SERVER, server) }).build())
         .setMediaMetadata(
             MediaMetadata.Builder().setTitle(item.name).setArtist(item.detail)
-                .setArtworkData(getDynamicPoster(), MediaMetadata.PICTURE_TYPE_FRONT_COVER).build(),
+                .setArtworkData(getDynamicPoster(), MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+                .setIsBrowsable(false).setIsPlayable(true).build(),
         )
         .setSubtitleConfigurations(
             stream.subtitles.map {
@@ -377,6 +418,7 @@ class CustomAutoService : MediaSessionService() {
         const val MESSAGE = "message"
 
         private const val MAX_POSTER = 300 * 1024
+		private const val LIBRARY_ROOT = "video-player-root"
 		private const val SNAPSHOT_CAPTURE_INTERVAL_MS = 500L
 		private const val SNAPSHOT_ARTWORK_INTERVAL_MS = 1_000L
 
