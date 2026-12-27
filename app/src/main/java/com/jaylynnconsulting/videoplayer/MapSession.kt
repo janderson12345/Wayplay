@@ -19,12 +19,13 @@ import androidx.lifecycle.LifecycleOwner
 /** One run of the Android Auto map: the drawing surface and the phone's location, across screens. */
 class MapSession : Session() {
     private var renderer: MapSurfaceRenderer? = null
-    private var tracker: MapLocationTracker? = null
+    //private var tracker: MapLocationTracker? = null
 
     override fun onCreateScreen(intent: Intent): Screen {
         val renderer = MapSurfaceRenderer(carContext, lifecycle)
-        val tracker = MapLocationTracker(carContext) { location -> renderer.onLocation(location) }
+        //val tracker = MapLocationTracker(carContext) { location -> renderer.onLocation(location) }
         this.renderer = renderer
+        /*
         this.tracker = tracker
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
@@ -39,16 +40,16 @@ class MapSession : Session() {
                 tracker.destroy()
             }
         })
+        */
 
-        val screen = MapScreen(carContext, renderer) { tracker.start() }
+        val screen = MapScreen(carContext, renderer) {  }
         renderer.onStateChanged = { screen.onRendererChanged() }
-        if (carContext.hasLocationPermission()) {
-            tracker.start()
-            return screen
-        }
+        
+        return screen
+        
         // Keep the map underneath the permission screen, so it is already there when the prompt closes.
-        carContext.getCarService(ScreenManager::class.java).push(screen)
-        return LocationPermissionScreen(carContext) { tracker.start() }
+        // carContext.getCarService(ScreenManager::class.java).push(screen)
+        // return LocationPermissionScreen(carContext) { tracker.start() }
     }
 
     override fun onCarConfigurationChanged(newConfiguration: Configuration) {
@@ -61,6 +62,7 @@ class MapSession : Session() {
  * (it is a background activity start), so the screen also keeps watching for permission granted
  * from the phone app and says so when the car prompt doesn't come up.
  */
+ /*
 class LocationPermissionScreen(carContext: CarContext, private val onGranted: () -> Unit) : Screen(carContext) {
     private val handler = Handler(Looper.getMainLooper())
     private var polling = false
@@ -144,3 +146,4 @@ class LocationPermissionScreen(carContext: CarContext, private val onGranted: ()
         const val PERMISSION_POLL_MS = 500L
     }
 }
+*/

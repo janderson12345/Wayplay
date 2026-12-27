@@ -5,6 +5,7 @@ package com.jaylynnconsulting.videoplayer
  * fixes for a few seconds before video may be shown. Anything uncertain (no permission, no fix,
  * old fix, unknown speed) counts as not parked.
  */
+ /*
 class ParkedVideoGate(
     private val maxSpeedMps: Float = MAX_PARKED_SPEED_MPS,
     private val stationaryMs: Long = STATIONARY_MS,
@@ -93,3 +94,4 @@ class ParkedVideoGate(
         const val STALE_MS = 25_000L
     }
 }
+*/

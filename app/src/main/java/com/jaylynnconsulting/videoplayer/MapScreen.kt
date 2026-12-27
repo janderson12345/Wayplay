@@ -39,9 +39,7 @@ class MapScreen(
         onChanged = { if (!screenDestroyed) invalidate() },
         onPlay = { server, item -> chooseVideo(server, item) },
         onAddServer = {
-            if (renderer.checkingAtStartup) {
-                CarToast.makeText(carContext, R.string.map_waiting_for_location, CarToast.LENGTH_SHORT).show()
-            } else if (renderer.isParked && !renderer.isStartingPlayback) {
+            if (renderer.isParked && !renderer.isStartingPlayback) {
                 openServerSetup()
             }
         },
@@ -59,10 +57,6 @@ class MapScreen(
     }
 
     private fun confirmRemoval(server: Saved) {
-        if (renderer.checkingAtStartup) {
-            CarToast.makeText(carContext, R.string.map_waiting_for_location, CarToast.LENGTH_SHORT).show()
-            return
-        }
         if (!renderer.isParked || renderer.isStartingPlayback || setup != null) return
         val screen = object : Screen(carContext) {
             override fun onGetTemplate(): Template {
@@ -150,10 +144,6 @@ class MapScreen(
     }
 
     private fun chooseVideo(server: String, item: Item) {
-        if (renderer.checkingAtStartup) {
-            CarToast.makeText(carContext, R.string.map_waiting_for_location, CarToast.LENGTH_SHORT).show()
-            return
-        }
         if (!renderer.isParked || renderer.isStartingPlayback) return
         startingTitle = item.name
         // The controller can report the new item synchronously inside startPlayback.
@@ -259,16 +249,16 @@ class MapScreen(
     private fun recenterAction(): Action =
         Action.Builder()
             .setIcon(actionIcon(R.drawable.ic_map_recenter))
+            /*
             .setOnClickListener {
                 if (!carContext.hasLocationPermission()) {
                     // Let the driver ask for location again, rather than needing to leave the app.
                     carContext.getCarService(ScreenManager::class.java)
                         .push(LocationPermissionScreen(carContext, onLocationGranted))
-                } else if (!renderer.recenter()) {
-                    CarToast.makeText(carContext, R.string.map_waiting_for_location, CarToast.LENGTH_LONG).show()
-                }
+                } 
                 invalidate()
             }
+            */
             .build()
 
     private fun zoomAction(icon: Int, delta: Double): Action =
