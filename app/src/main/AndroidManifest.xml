@@ -6,6 +6,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+	<uses-permission android:name="com.google.android.gms.permission.CAR_SPEED" />
 
     <!-- Lets the app see whether YouTube is installed (Android 11 and later hide it otherwise). -->
     <queries>
@@ -31,7 +32,15 @@
                 <action android:name="androidx.media3.session.MediaSessionService" />
             </intent-filter>
         </service>
-
+		<service
+			android:name=".DrivingModeCarAppService"
+			android:exported="true">
+			<intent-filter>
+				<action android:name="androidx.car.app.CarAppService" />
+				<category android:name="androidx.car.app.category.MEDIA" />
+			</intent-filter>
+		</service>
+		
         <!-- CAR_LAUNCHER offers this screen to Android Auto as a parked app. See the README for what Google allows. -->
         <activity
             android:name=".MainActivity"
