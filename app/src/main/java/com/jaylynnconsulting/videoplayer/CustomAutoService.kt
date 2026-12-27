@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.media.MediaCodecList
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.core.graphics.drawable.toBitmap
@@ -110,6 +111,9 @@ class CustomAutoService : MediaSessionService() {
     }
 
     override fun onGetSession(controller: MediaSession.ControllerInfo) = session
+
+	/** Platform token used by Android Auto's media playback template. */
+	fun platformSessionToken(): android.media.session.MediaSession.Token? = session?.platformToken
 
     override fun onDestroy() {
         scope.cancel()
@@ -291,6 +295,7 @@ class CustomAutoService : MediaSessionService() {
 		snapshotJob?.cancel()
 		snapshotDiagnosticLogged = false
 		snapshotJob = scope.launch {
+			var lastArtworkUpdateMs = 0L
 			while (isActive && isDrivingMode) {
 				val frame = try {
 					frameCaptor?.invoke()
@@ -303,10 +308,12 @@ class CustomAutoService : MediaSessionService() {
 					Log.i(TAG, "First motion snapshot: ${frame?.size ?: 0} bytes; zero means poster fallback")
 					snapshotDiagnosticLogged = true
 				}
-				player.currentMediaItem.playing()?.let { playing ->
-					updateArtworkBytes(playing, frame ?: playing.getDrivingModePoster() ?: playing.poster)
+				val now = SystemClock.elapsedRealtime()
+				if (frame != null && now - lastArtworkUpdateMs >= SNAPSHOT_ARTWORK_INTERVAL_MS) {
+					player.currentMediaItem.playing()?.let { playing -> updateArtworkBytes(playing, frame) }
+					lastArtworkUpdateMs = now
 				}
-				delay(150)
+				delay(SNAPSHOT_CAPTURE_INTERVAL_MS)
 			}
 		}
 	}
@@ -370,6 +377,8 @@ class CustomAutoService : MediaSessionService() {
         const val MESSAGE = "message"
 
         private const val MAX_POSTER = 300 * 1024
+		private const val SNAPSHOT_CAPTURE_INTERVAL_MS = 500L
+		private const val SNAPSHOT_ARTWORK_INTERVAL_MS = 1_000L
 
         private val codecs by lazy {
             val types = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
