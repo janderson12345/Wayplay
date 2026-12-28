@@ -39,7 +39,7 @@ class MapScreen(
         onChanged = { if (!screenDestroyed) invalidate() },
         onPlay = { server, item -> chooseVideo(server, item) },
         onAddServer = {
-            if (renderer.isParked && !renderer.isStartingPlayback) {
+            if (renderer.isParked && !renderer.isPreparingVideo) {
                 openServerSetup()
             }
         },
@@ -57,7 +57,7 @@ class MapScreen(
     }
 
     private fun confirmRemoval(server: Saved) {
-        if (!renderer.isParked || renderer.isStartingPlayback || setup != null) return
+        if (!renderer.isParked || renderer.isPreparingVideo || setup != null) return
         val screen = object : Screen(carContext) {
             override fun onGetTemplate(): Template {
                 val name = server.name.ifBlank { server.kind.label }
@@ -73,7 +73,13 @@ class MapScreen(
                             val api = servers.source(server.id)
                             CustomAutoService.instance?.stopForRemovedServer(server.id)
                             servers.remove(server.id)
-                            if (api != null) reports.launch { runCatching { api.signOut() } }
+                            if (api != null) reports.launch {
+                                try {
+                                    api.signOut()
+                                } catch (_: Exception) {
+                                    // Removing the server locally should still finish if sign-out fails.
+                                }
+                            }
                             finish()
                         }.build())
                     .build()
@@ -92,7 +98,7 @@ class MapScreen(
     private val backCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
             // While a chosen film is starting, stay on the spinner.
-            if (renderer.isStartingPlayback) return
+            if (renderer.isPreparingVideo) return
             if (library.canGoBack()) {
                 library.back()
                 updateBackCallback()
@@ -119,7 +125,7 @@ class MapScreen(
     }
 
     private fun currentMode(): CarWindow =
-        carWindow(renderer.isParked, renderer.hasActivePlayback, libraryOpen || renderer.isStartingPlayback, renderer.checkingAtStartup)
+        carWindow(renderer.isParked, renderer.hasActivePlayback, libraryOpen || renderer.isPreparingVideo, renderer.checkingAtStartup)
 
     /** Called by the renderer when parked state or playback changes. */
     fun onRendererChanged() {
@@ -127,7 +133,7 @@ class MapScreen(
         if (!renderer.isParked) setup?.finish()
         if (renderer.parkedPlayer == null) controls?.finish()
         val active = renderer.hasActivePlayback
-        val starting = renderer.isStartingPlayback
+        val starting = renderer.isPreparingVideo
         if (!active && !starting) {
             // With nothing loaded, the browser is just the parked view; there is nothing to return to.
             libraryOpen = false
@@ -144,7 +150,7 @@ class MapScreen(
     }
 
     private fun chooseVideo(server: String, item: Item) {
-        if (!renderer.isParked || renderer.isStartingPlayback) return
+        if (!renderer.isParked || renderer.isPreparingVideo) return
         startingTitle = item.name
         // The controller can report the new item synchronously inside startPlayback.
         // Only an explicit request to browse should keep the list over a loaded movie.
@@ -156,7 +162,7 @@ class MapScreen(
 
     private fun updateBackCallback() {
         val mode = currentMode()
-        backCallback.isEnabled = mode == CarWindow.BROWSER && (renderer.isStartingPlayback || canLeaveBrowser())
+        backCallback.isEnabled = mode == CarWindow.BROWSER && (renderer.isPreparingVideo || canLeaveBrowser())
     }
 
     override fun onGetTemplate(): Template {
@@ -174,8 +180,8 @@ class MapScreen(
             CarWindow.MAP -> mapTemplate(videoWindow = false)
             CarWindow.VIDEO -> mapTemplate(videoWindow = true)
             CarWindow.BROWSER -> library.template(
-                showBack = !renderer.isStartingPlayback && canLeaveBrowser(),
-                loading = renderer.isStartingPlayback,
+                showBack = !renderer.isPreparingVideo && canLeaveBrowser(),
+                loading = renderer.isPreparingVideo,
                 loadingTitle = startingTitle ?: carContext.getString(R.string.loading),
             )
         }
@@ -237,7 +243,7 @@ class MapScreen(
         Action.Builder()
             .setIcon(actionIcon(R.drawable.ic_map_library))
             .setOnClickListener {
-                if (!renderer.isParked || renderer.isStartingPlayback) return@setOnClickListener
+                if (!renderer.isParked || renderer.isPreparingVideo) return@setOnClickListener
                 libraryOpen = true
                 startingTitle = null
                 val wasStarted = library.isStarted()

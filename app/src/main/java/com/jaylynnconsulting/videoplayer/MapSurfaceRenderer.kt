@@ -113,6 +113,12 @@ class MapSurfaceRenderer(
     /** A chosen film is being looked up and loaded; the browser shows its spinner. */
     val isStartingPlayback: Boolean get() = startingPlayback
 
+    /** Keep the loading screen up until ExoPlayer has selected a video track for the new item. */
+    val isPreparingVideo: Boolean
+        get() = startingPlayback || controller?.let { player ->
+            hasActivePlayback && player.playbackState != Player.STATE_ENDED && !hasVideo(player)
+        } == true
+
     private var surfaceWidth = 0
     private var surfaceHeight = 0
     private var visibleArea: Rect? = null
@@ -163,6 +169,9 @@ class MapSurfaceRenderer(
     override fun onResume(owner: LifecycleOwner) {
         resumed = true
         startupDeadline = SystemClock.elapsedRealtime() //+ ParkedVideoGate.STALE_MS
+        // A new MapSession can be created when Android Auto returns from its app selector while
+        // CustomAutoService keeps playback alive. Reconnect so the screen can recover that video.
+        ensureController()
         val map = mapView
         if (map != null && !mapResumed) {
             map.onResume()
@@ -170,24 +179,25 @@ class MapSurfaceRenderer(
         }
         //startGateTicker()
         //evaluateGate(SystemClock.elapsedRealtime())
+        // Android Auto may briefly pause this screen while showing its launcher or dashboard.
+        // That is not evidence that the car started moving; restore the parked video if it was up.
+        syncVideo()
+        notifyStateChanged()
     }
 
     override fun onPause(owner: LifecycleOwner) {
         resumed = false
         //stopGateTicker()
         //gate.reset()
-        checkingAtStartup = true
-        val wasParked = parked
-        parked = false
         stopFling()
         val map = mapView
         if (map != null && mapResumed) {
             map.onPause()
             mapResumed = false
         }
-        // Leaving the app does not stop the film; it only stops drawing it here.
+        // Leaving the app does not stop the film or change the last known parked state.
+        // syncVideo hides the car surface while paused, then onResume restores it.
         syncVideo()
-        if (wasParked) notifyStateChanged()
     }
 
     override fun onStop(owner: LifecycleOwner) {
@@ -717,7 +727,10 @@ class MapSurfaceRenderer(
     }
 
     private val playbackListener = object : Player.Listener {
-        override fun onTracksChanged(tracks: Tracks) = runOnMain { syncVideo() }
+        override fun onTracksChanged(tracks: Tracks) = runOnMain {
+            notifyStateChanged()
+            syncVideo()
+        }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = runOnMain {
             if (selectionInFlight && mediaItem != null) {
@@ -740,6 +753,7 @@ class MapSurfaceRenderer(
                 startingPlayback = false
                 notifyStateChanged()
             }
+            notifyStateChanged()
             syncVideo()
         }
 
