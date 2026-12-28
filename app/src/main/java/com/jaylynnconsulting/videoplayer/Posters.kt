@@ -2,7 +2,6 @@ package com.jaylynnconsulting.videoplayer
 
 import android.app.Activity
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.util.LruCache
 import android.view.View
 import android.view.ViewGroup
@@ -56,7 +55,7 @@ class Posters(
         if (path != null && known == null) {
             cell.loading = scope.launch {
                 val picture = withContext(Dispatchers.IO) {
-                    runCatching { api.image(path).let { BitmapFactory.decodeByteArray(it, 0, it.size) } }.getOrNull()
+                    runCatching { Pictures.open(api.image(path)) }.getOrNull()
                 } ?: return@launch
                 pictures.put(server + path, picture)
                 cell.image.setImageBitmap(picture)

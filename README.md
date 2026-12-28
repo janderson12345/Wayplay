@@ -29,12 +29,14 @@ the Android Auto screen.
 ## Good to know
 
 - **The map is not in use.** Wayplay still contains an OpenStreetMap map and asks Android Auto for a navigation app's
-  place, but with location turned off in the code it doesn't show where you are or give directions.
+  place, but the app doesn't ask for the phone's location, so it doesn't show where you are or give directions.
 - **Streaming needs a connection.** There are no downloads, so a film stops where there's no signal. Away from home,
   the server has to be reachable from the internet.
 - **Real cars:** tried in Google's Desktop Head Unit simulator. No results from a real car are recorded here.
 - **Plain http only at home.** `Address.kt` refuses it for internet addresses, and Plex servers are only reached
-  over https. The sign-ins are kept in the app's private storage and left out of backups.
+  over https. A Jellyfin server on plain http has to give the same id as before on each network the phone joins, or
+  the sign-in isn't sent; someone copying that id could still get it, so https is safer. The sign-ins are kept in
+  the app's private storage and left out of backups.
 - **Removing a Plex server** only takes it off the app. To end the sign-in too: plex.tv > Authorized Devices.
 
 ## The code

@@ -30,7 +30,9 @@
     <string name="remove_title">Remove this server?</string>
     <string name="car_remove_server">Remove server</string>
     <string name="car_remove_message">Remove “%1$s” from this app? Playback from this server will stop. Nothing on the server will be deleted.</string>
+    <string name="car_remove_message_plex">Remove “%1$s” from this app? Playback will stop. To end the sign-in too, go to plex.tv &gt; Authorized Devices.</string>
     <string name="remove_message">It\'s only taken off this app. Nothing on the server is deleted.</string>
+    <string name="remove_message_plex">It\'s only taken off this app, and nothing on the server is deleted. Plex still has this phone signed in: to end that too, go to plex.tv &gt; Authorized Devices and remove it there.</string>
     <string name="back">Back</string>
     <string name="servers">Servers</string>
     <string name="car_controls">Controls</string>

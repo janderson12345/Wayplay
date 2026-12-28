@@ -107,9 +107,9 @@ class CarServerSetup(context: CarContext, private val parked: () -> Boolean) : S
         val login = approve(Kind.JELLYFIN, code.code, R.string.car_jellyfin_approve) {
             api.finishQuickConnect(code)
         } ?: return
-        val name = withContext(Dispatchers.IO) { runCatching { api.name() }.getOrDefault(Kind.JELLYFIN.label) }
+        val about = withContext(Dispatchers.IO) { runCatching { api.about() }.getOrNull() }
         if (!parked()) return
-        servers.addJellyfin(name, base, login)
+        servers.addJellyfin(about, base, login)
         finish()
     }
 

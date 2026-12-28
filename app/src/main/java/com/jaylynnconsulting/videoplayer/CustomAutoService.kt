@@ -15,8 +15,8 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
@@ -34,6 +34,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 
@@ -59,9 +60,18 @@ class CustomAutoService : MediaSessionService() {
         Log.i(TAG, "Media service created")
         instance = this
         // The sign-in goes along to that server only, also when a playlist names another.
-        val source = ResolvingDataSource.Factory(DefaultHttpDataSource.Factory()) { spec ->
+        val http = OkHttpClient.Builder()
+            .addNetworkInterceptor(SignInGuard { signIn?.second?.addresses.orEmpty() })
+            .followSslRedirects(false)   // never from https to http
+            .build()
+        val source = ResolvingDataSource.Factory(OkHttpDataSource.Factory(http)) { spec ->
             val (base, api) = signIn ?: return@Factory spec
-            if (spec.uri.toString().startsWith("$base/")) spec.withAdditionalHeaders(api.headers) else spec
+            if (spec.uri.toString().startsWith("$base/")) {
+                api.confirm()
+                spec.withAdditionalHeaders(api.headers)
+            } else {
+                spec
+            }
         }
         val mediaSourceFactory = DefaultMediaSourceFactory(source)
         player = ExoPlayer.Builder(this)
@@ -140,7 +150,7 @@ class CustomAutoService : MediaSessionService() {
         val stream = api.stream(id, codecs)
         signIn = api.base to api
         // (It goes from one process to another with the title: a very big one wouldn't fit.)
-        Playing(server, api, item, stream, poster.await()?.takeIf { it.size <= MAX_POSTER } ?: fallbackPoster)
+        Playing(server, api, item, stream, poster.await()?.takeIf { it.size <= MAX_POSTER && Pictures.fits(it) } ?: fallbackPoster)
     }
 
     private fun Playing.forPlayer() = MediaItem.Builder()

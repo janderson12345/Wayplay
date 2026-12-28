@@ -1,6 +1,7 @@
 package com.jaylynnconsulting.videoplayer
 
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 import com.jaylynnconsulting.videoplayer.Http.query
 import com.jaylynnconsulting.videoplayer.Http.segment
@@ -8,9 +9,18 @@ import java.io.IOException
 
 data class Login(val token: String, val userId: String)
 
+/** How a server is known again: [network] is the one the phone is on, [id] what the server called itself before. */
+class Known(val network: () -> Any?, val id: () -> String?, val keep: (String) -> Unit)
+
 /** A Jellyfin server. */
-class Jellyfin(override val base: String, client: Client, private val login: Login? = null) : Source {
-    override val headers = mapOf(
+class Jellyfin(
+    override val base: String, client: Client, private val login: Login? = null, private val known: Known? = null,
+) : Source {
+    override val headers = headers(client, login)
+    private val visitor = headers(client, null)
+    override val addresses get() = listOf(base)
+
+    private fun headers(client: Client, login: Login?) = mapOf(
         "Accept" to "application/json, image/*",
         "Authorization" to buildString {
             append("MediaBrowser Client=\"${Client.APP}\", Device=\"${Http.plain(client.device)}\", ")
@@ -19,8 +29,36 @@ class Jellyfin(override val base: String, client: Client, private val login: Log
         },
     )
 
-    /** What its owner called it. */
-    fun name(): String = JSONObject(send("GET", "/System/Info/Public")).text("ServerName") ?: "Jellyfin"
+    /** What its owner called it, and the id it gave itself. */
+    data class About(val name: String, val id: String?)
+
+    /** Asked without the sign-in. */
+    fun about(): About {
+        val answer = try {
+            JSONObject(Http.text("GET", "$base/System/Info/Public", visitor))
+        } catch (_: JSONException) {
+            throw IOException(ANOTHER)
+        }
+        return About(answer.text("ServerName") ?: "Jellyfin", answer.text("Id"))
+    }
+
+    /** The network where this server was last seen to be itself. */
+    @Volatile private var confirmed: Any? = null
+
+    /**
+     * Over https the certificate says who answers. Over plain http, at a home address, anything can: on another Wi-Fi
+     * 192.168.1.5 is someone else's. So on each network the server first says who it is, before the sign-in is sent.
+     * (It keeps the sign-in from strangers; it doesn't stop one who copies this server's id. Only https does.)
+     */
+    override fun confirm() {
+        if (login == null || known == null || !base.startsWith("http://")) return
+        val here = known.network()
+        if (here != null && here == confirmed) return
+        val id = about().id ?: throw IOException(ANOTHER)
+        val before = known.id()
+        if (before == null) known.keep(id) else if (before != id) throw IOException(ANOTHER)
+        confirmed = here
+    }
 
     // --- Signing in with Quick Connect: a code is shown here and approved on a device already signed in.
 
@@ -81,7 +119,10 @@ class Jellyfin(override val base: String, client: Client, private val login: Log
 
     override fun item(id: String): Item = item(JSONObject(send("GET", "/Items/${segment(id)}" + query("userId" to user))))
 
-    override fun image(path: String): ByteArray = Http.bytes("GET", base + path, headers)
+    override fun image(path: String): ByteArray {
+        confirm()
+        return Http.bytes("GET", base + path, headers)
+    }
 
     // --- Playing
 
@@ -179,10 +220,14 @@ class Jellyfin(override val base: String, client: Client, private val login: Log
         return base + path
     }
 
-    private fun send(method: String, path: String, body: JSONObject? = null) = Http.text(method, base + path, headers, body)
+    private fun send(method: String, path: String, body: JSONObject? = null): String {
+        confirm()
+        return Http.text(method, base + path, headers, body)
+    }
 
     companion object {
         private const val TICKS = 10_000L   // in a millisecond
+        private const val ANOTHER = "Something else answers at this server's address here. The sign-in wasn't sent."
         private val NOT_VIDEO = setOf("music", "books", "photos", "livetv", "playlists")
 
         /** What the phone can play, as Jellyfin wants it: the file comes as it is if it fits, and converted if not. */

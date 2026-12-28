@@ -113,7 +113,7 @@ class LibraryActivity : Activity() {
     private fun askRemove(api: Source) {
         AlertDialog.Builder(this)
             .setTitle(R.string.remove_title)
-            .setMessage(R.string.remove_message)
+            .setMessage(if (api is Plex) R.string.remove_message_plex else R.string.remove_message)
             .setPositiveButton(R.string.remove) { _, _ ->
                 reports.launch {
                     runCatching { api.signOut() }.fold(onSuccess = {}, onFailure = {})
