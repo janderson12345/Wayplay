@@ -43,6 +43,12 @@ interface Source {
     /** The server's address, without a slash at the end. */
     val base: String
 
+    /** All the addresses this server is known by. */
+    val addresses: List<String>
+
+    /** Makes sure it's still this server that answers, before the sign-in is sent; throws when it isn't. */
+    fun confirm() = Unit
+
     /** Goes along with everything asked of [base], and says who is asking. (Not in addresses: those end up in logs.) */
     val headers: Map<String, String>
 

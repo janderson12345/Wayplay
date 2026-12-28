@@ -84,8 +84,8 @@ class SignInActivity : Activity() {
         }
         show(asked.code, R.string.approve_jellyfin)
         val login = approved { visitor.finishQuickConnect(asked) } ?: return
-        val name = withContext(Dispatchers.IO) { runCatching { visitor.name() }.getOrDefault(kind.label) }
-        servers.addJellyfin(name, base, login)
+        val about = withContext(Dispatchers.IO) { runCatching { visitor.about() }.getOrNull() }
+        servers.addJellyfin(about, base, login)
         finish()
     }
 

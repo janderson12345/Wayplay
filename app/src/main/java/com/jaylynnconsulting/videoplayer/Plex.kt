@@ -63,6 +63,7 @@ class PlexAccount(private val client: Client, private val site: String = "https:
 class Plex(@Volatile private var server: PlexServer, private val client: Client, private val renew: () -> PlexServer? = { null }) : Source {
     /** (Read each time: [renew] can bring a new token.) */
     override val headers get() = plexHeaders(client, server.token)
+    override val addresses get() = server.addresses + server.relays
     private val visitor = plexHeaders(client, null)
     private var found: String? = null
 

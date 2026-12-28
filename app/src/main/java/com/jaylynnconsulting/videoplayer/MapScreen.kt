@@ -61,7 +61,9 @@ class MapScreen(
         val screen = object : Screen(carContext) {
             override fun onGetTemplate(): Template {
                 val name = server.name.ifBlank { server.kind.label }
-                return MessageTemplate.Builder(carContext.getString(R.string.car_remove_message, name))
+                return MessageTemplate.Builder(carContext.getString(
+                    if (server.kind == Kind.PLEX) R.string.car_remove_message_plex else R.string.car_remove_message, name,
+                ))
                     .setHeader(Header.Builder().setTitle(carContext.getString(R.string.remove_title))
                         .setStartHeaderAction(Action.BACK).build())
                     .addAction(Action.Builder().setTitle(carContext.getString(android.R.string.cancel))

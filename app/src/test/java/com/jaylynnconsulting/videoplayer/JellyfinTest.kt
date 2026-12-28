@@ -149,6 +149,42 @@ class JellyfinTest {
     }
 
     @Test
+    fun `on plain http the server says who it is on each network, before the sign-in is sent`() {
+        var network: Any? = "home"
+        var kept: String? = null
+        val api = Jellyfin(
+            "http://127.0.0.1:${server.address.port}/jf", phone, Login("tok", "me"),
+            Known({ network }, { kept }, { kept = it }),
+        )
+        fun signedIn() = asked.count { "Token=" in it.auth }
+        fun checks() = asked.count { it.path == "/jf/System/Info/Public" }
+        answer("/Items", """{"Items":[]}""")
+        answer("/System/Info/Public", """{"ServerName":"Home","Id":"mine"}""")
+
+        api.children("p", null, 0)
+        api.children("p", null, 0)
+        assertEquals("mine", kept)
+        assertEquals("asked once on a network", 1, checks())
+        assertEquals(2, signedIn())
+
+        // Another Wi-Fi, where something else has this address: another Jellyfin, a web page, or nothing useful.
+        network = "hotel"
+        for ((text, status) in listOf("""{"Id":"other"}""" to 200, "<html>Welcome</html>" to 200, "{}" to 200, "" to 404)) {
+            answer("/System/Info/Public", text, status)
+            assertThrows(IOException::class.java) { api.children("p", null, 0) }
+            assertThrows(IOException::class.java) { api.image("/poster") }
+            assertThrows(IOException::class.java) { api.confirm() }
+        }
+        assertEquals("nothing signed in was sent there", 2, signedIn())
+        assertEquals("mine", kept)
+
+        network = "home again"
+        answer("/System/Info/Public", """{"ServerName":"Home","Id":"mine"}""")
+        api.children("p", null, 0)
+        assertEquals(3, signedIn())
+    }
+
+    @Test
     fun `the profile only names what the phone can decode`() {
         val p = Jellyfin.profile(Codecs { it == "video/avc" || it == "audio/mp4a-latm" }).getJSONArray("DirectPlayProfiles").getJSONObject(0)
         assertEquals("h264" to "aac", p.getString("VideoCodec") to p.getString("AudioCodec"))

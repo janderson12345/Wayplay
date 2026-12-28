@@ -8,10 +8,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
-    <!-- The Android Auto map: where the phone is, and the car's surface to draw it on. -->
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
-    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- Which network the phone is on: a server on plain http is recognised again on each one before signing in. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- The car's surface, to draw on. -->
     <uses-permission android:name="androidx.car.app.ACCESS_SURFACE" />
     <uses-permission android:name="androidx.car.app.NAVIGATION_TEMPLATES" />
 
@@ -38,7 +38,7 @@
             android:name="androidx.car.app.minCarApiLevel"
             android:value="2" />
 
-        <!-- The Android Auto navigation app: a map and the phone's location. -->
+        <!-- The Android Auto navigation app: the map and the player. -->
         <!-- Exported so Android Auto can bind to it; createHostValidator() decides which hosts may. -->
         <service
             android:name=".MapCarAppService"
