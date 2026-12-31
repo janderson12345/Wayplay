@@ -19,7 +19,6 @@
     <application
         tools:ignore="MissingIntentFilterForMediaSearch"
         android:allowBackup="false"
-        android:appCategory="video"
         android:dataExtractionRules="@xml/no_backup"
         android:fullBackupContent="@xml/no_backup_legacy"
         android:icon="@drawable/ic_app"
