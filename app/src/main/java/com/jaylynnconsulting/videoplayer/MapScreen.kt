@@ -6,7 +6,6 @@ import androidx.activity.OnBackPressedCallback
 import androidx.car.app.CarContext
 import androidx.car.app.CarToast
 import androidx.car.app.Screen
-import androidx.car.app.ScreenManager
 import androidx.car.app.model.Action
 import androidx.car.app.model.ActionStrip
 import androidx.car.app.model.CarColor
@@ -21,17 +20,15 @@ import androidx.lifecycle.LifecycleOwner
 import kotlinx.coroutines.launch
 
 /**
- * The car app's one screen, with two windows chosen by motion:
- * - while the car is moving, the full-screen map;
- * - while it is parked, the video side: the head unit library when nothing is playing, or the
- *   film already playing shown over the map surface.
- * The map's parked gate keeps running while the library template is showing, so driving brings
- * the map back by itself; stopping brings the video/library back.
+ * The car app's one screen, with two windows:
+ * - the full-screen map when not parked;
+ * - the video side when parked: the head unit library when nothing is playing, or the film
+ *   already playing shown over the map surface.
+ * The app currently treats the car as always parked.
  */
 class MapScreen(
     carContext: CarContext,
     private val renderer: MapSurfaceRenderer,
-    private val onLocationGranted: () -> Unit,
 ) : Screen(carContext) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val library = CarLibrary(
@@ -127,7 +124,7 @@ class MapScreen(
     }
 
     private fun currentMode(): CarWindow =
-        carWindow(renderer.isParked, renderer.hasActivePlayback, libraryOpen || renderer.isPreparingVideo, renderer.checkingAtStartup)
+        carWindow(renderer.isParked, renderer.hasActivePlayback, libraryOpen || renderer.isPreparingVideo)
 
     /** Called by the renderer when parked state or playback changes. */
     fun onRendererChanged() {
@@ -257,16 +254,6 @@ class MapScreen(
     private fun recenterAction(): Action =
         Action.Builder()
             .setIcon(actionIcon(R.drawable.ic_map_recenter))
-            /*
-            .setOnClickListener {
-                if (!carContext.hasLocationPermission()) {
-                    // Let the driver ask for location again, rather than needing to leave the app.
-                    carContext.getCarService(ScreenManager::class.java)
-                        .push(LocationPermissionScreen(carContext, onLocationGranted))
-                } 
-                invalidate()
-            }
-            */
             .build()
 
     private fun zoomAction(icon: Int, delta: Double): Action =
@@ -280,9 +267,8 @@ class MapScreen(
 internal enum class CarWindow { MAP, VIDEO, BROWSER }
 
 internal fun carWindow(
-    parked: Boolean, activePlayback: Boolean, libraryOpen: Boolean, checkingAtStartup: Boolean = false,
+    parked: Boolean, activePlayback: Boolean, libraryOpen: Boolean,
 ): CarWindow = when {
-    checkingAtStartup -> CarWindow.BROWSER
     !parked -> CarWindow.MAP
     activePlayback && !libraryOpen -> CarWindow.VIDEO
     else -> CarWindow.BROWSER

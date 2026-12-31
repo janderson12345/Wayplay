@@ -1,6 +1,5 @@
 package com.jaylynnconsulting.videoplayer
 
-import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
@@ -45,19 +44,6 @@ class MainActivity : Activity() {
             adapter = this@MainActivity.adapter
             setOnItemClickListener { _, _, at, _ -> tiles[at].open() }
         }
-        /*
-        // The car map needs the phone's location; Android may block asking from the car itself.
-        if (!hasLocationPermission()) {
-            requestPermissions(
-                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
-                LOCATION_PERMISSION_REQUEST,
-            )
-        }
-        */
-    }
-
-    private companion object {
-        const val LOCATION_PERMISSION_REQUEST = 1
     }
 
     override fun onStart() {

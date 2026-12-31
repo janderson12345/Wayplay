@@ -5,9 +5,9 @@ the Android Auto screen.
 
 > [!WARNING]
 > **This version does not check whether the car is parked.** Film can stay on the car's screen while you drive. The
-> parked check (`ParkedVideoGate.kt`) and location updates are commented out, and the app treats the car as always
-> parked. Because Wayplay registers with Android Auto as a navigation app, not a video app, don't count on Android
-> Auto to hide the film either.
+> parked check and location updates have been removed, and the app treats the car as always parked. Because Wayplay
+> registers with Android Auto as a navigation app, not a video app, don't count on Android Auto to hide the film
+> either.
 >
 > **Do not use it on the car's screen while driving.** Video in the driver's view is distracting enough to kill
 > someone, and is illegal in many places. Start a film there only when parked, and stop it before you move.
@@ -29,7 +29,8 @@ the Android Auto screen.
 ## Good to know
 
 - **The map is not in use.** Wayplay still contains an OpenStreetMap map and asks Android Auto for a navigation app's
-  place, but the app doesn't ask for the phone's location, so it doesn't show where you are or give directions.
+  place, but the app doesn't ask for the phone's location, so it doesn't show where you are. When the car asks it to
+  navigate to a place, it opens Google Maps instead.
 - **Streaming needs a connection.** There are no downloads, so a film stops where there's no signal. Away from home,
   the server has to be reachable from the internet.
 - **Real cars:** tried in Google's Desktop Head Unit simulator. No results from a real car are recorded here.
@@ -46,8 +47,8 @@ the Android Auto screen.
 - **Playback:** `CustomAutoService.kt` owns the one player; `PlayerActivity.kt` is its screen on the phone.
 - **Car:** `MapCarAppService.kt` is Android Auto's way in, `MapSession.kt` starts the screen and `MapScreen.kt`
   chooses what it shows. `CarLibrary.kt` is the library, `CarServerSetup.kt` adds a server, `PlaybackMenu.kt` and
-  `MovieOverlay.kt` are the controls, and `MapSurfaceRenderer.kt` draws on the car's surface.
-- **Commented out:** `ParkedVideoGate.kt` (is the car parked?) and `MapLocationTracker.kt` (where is the phone?).
+  `MovieOverlay.kt` are the controls, and `MapSurfaceRenderer.kt` draws on the car's surface. `Directions.kt` hands
+  "navigate to" requests to Google Maps.
 
 ## Build
 

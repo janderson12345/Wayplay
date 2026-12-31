@@ -94,9 +94,6 @@ class CustomAutoService : MediaSessionService() {
 
     override fun onGetSession(controller: MediaSession.ControllerInfo) = session
 
-	/** Platform token used by Android Auto's media playback template. */
-	fun platformSessionToken(): android.media.session.MediaSession.Token? = session?.platformToken
-
     override fun onDestroy() {
         Log.i(TAG, "Media service destroyed")
         scope.cancel()

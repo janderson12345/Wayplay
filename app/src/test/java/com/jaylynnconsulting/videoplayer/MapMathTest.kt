@@ -20,11 +20,4 @@ class MapMathTest {
         assertEquals(3.0, MapMath.clampZoom(4.0, -2.0, 3.0, 17.0), 1e-6)
         assertEquals(12.5, MapMath.clampZoom(12.0, 0.5, 3.0, 17.0), 1e-6)
     }
-
-    @Test
-    fun `distance is zero for the same place and about 111 km per degree of latitude`() {
-        assertEquals(0.0, MapMath.distanceMeters(40.0, -74.0, 40.0, -74.0), 1e-6)
-        assertEquals(111_195.0, MapMath.distanceMeters(40.0, -74.0, 41.0, -74.0), 5.0)
-        assertEquals(85_000.0, MapMath.distanceMeters(40.0, -74.0, 40.0, -73.0), 1_500.0)
-    }
 }

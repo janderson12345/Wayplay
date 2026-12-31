@@ -9,11 +9,9 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
-import android.location.Location
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
@@ -51,20 +49,15 @@ import org.osmdroid.views.MapView
 import org.osmdroid.views.Projection
 import org.osmdroid.views.overlay.Overlay
 import org.osmdroid.views.overlay.TilesOverlay
-import kotlin.math.asin
-import kotlin.math.cos
 import kotlin.math.log2
-import kotlin.math.pow
 import kotlin.math.roundToInt
-import kotlin.math.sin
-import kotlin.math.sqrt
 
 /**
  * Draws the osmdroid map onto the Surface the car host provides: a VirtualDisplay and a
  * Presentation hold the real MapView, and the host's gesture callbacks pan and zoom it.
  *
- * While the car has been parked for a few seconds, the current video plays in place of the map.
- * If it starts moving, loses its location or its permission, the map comes back and playback pauses.
+ * The car is treated as parked throughout, so the current video plays in place of the map whenever
+ * one is loaded.
  */
 @OptIn(UnstableApi::class)
 class MapSurfaceRenderer(
@@ -78,19 +71,11 @@ class MapSurfaceRenderer(
     private var playerView: PlayerView? = null
     private var overlay: MovieOverlay? = null
     var onTrackMenu: ((Int) -> Unit)? = null
-    private var locationOverlay: LocationOverlay? = null
     private var mapResumed = false
     private var resumed = false
     private var destroyed = false
 
-    //private val gate = ParkedVideoGate()
-    //private var gateTickerRunning = false
-    private var parked = true
-    var checkingAtStartup = false
-        private set
-    private var startupDeadline = 0L
     private var videoShowing = false
-    private var pausedByGate = false
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null
     private var controllerUnavailable = false
@@ -102,16 +87,13 @@ class MapSurfaceRenderer(
     /** Told on the main thread whenever the parked state or playback changes; the screen redraws. */
     var onStateChanged: (() -> Unit)? = null
 
-    val isParked: Boolean get() = parked
-    val parkedPlayer: Player? get() = controller?.takeIf { resumed && parked && !destroyed && hasActivePlayback }
+    val isParked: Boolean get() = true
+    val parkedPlayer: Player? get() = controller?.takeIf { resumed && !destroyed && hasActivePlayback }
 
     /** Something is loaded in the player and has not failed, so the video window applies. */
     val hasActivePlayback: Boolean
         get() = playbackError == null &&
             controller?.let { it.currentMediaItem != null && it.playerError == null } == true
-
-    /** A chosen film is being looked up and loaded; the browser shows its spinner. */
-    val isStartingPlayback: Boolean get() = startingPlayback
 
     /** Keep the loading screen up until ExoPlayer has selected a video track for the new item. */
     val isPreparingVideo: Boolean
@@ -123,9 +105,7 @@ class MapSurfaceRenderer(
     private var surfaceHeight = 0
     private var visibleArea: Rect? = null
 
-    private var lastLocation: Location? = null
     private var followLocation = true
-    private var centeredOnLocation = false
 
     private var scrollRemainderX = 0f
     private var scrollRemainderY = 0f
@@ -146,18 +126,6 @@ class MapSurfaceRenderer(
         }
     }
 
-/*
-    private val gateTick = object : Runnable {
-        override fun run() {
-            if (destroyed || !resumed) {
-                gateTickerRunning = false
-                return
-            }
-            evaluateGate(SystemClock.elapsedRealtime())
-            mainHandler.postDelayed(this, GATE_TICK_MS)
-        }
-    }
-*/
     init {
         lifecycle.addObserver(this)
     }
@@ -168,7 +136,6 @@ class MapSurfaceRenderer(
 
     override fun onResume(owner: LifecycleOwner) {
         resumed = true
-        startupDeadline = SystemClock.elapsedRealtime() //+ ParkedVideoGate.STALE_MS
         // A new MapSession can be created when Android Auto returns from its app selector while
         // CustomAutoService keeps playback alive. Reconnect so the screen can recover that video.
         ensureController()
@@ -177,8 +144,6 @@ class MapSurfaceRenderer(
             map.onResume()
             mapResumed = true
         }
-        //startGateTicker()
-        //evaluateGate(SystemClock.elapsedRealtime())
         // Android Auto may briefly pause this screen while showing its launcher or dashboard.
         // That is not evidence that the car started moving; restore the parked video if it was up.
         syncVideo()
@@ -187,8 +152,6 @@ class MapSurfaceRenderer(
 
     override fun onPause(owner: LifecycleOwner) {
         resumed = false
-        //stopGateTicker()
-        //gate.reset()
         stopFling()
         val map = mapView
         if (map != null && mapResumed) {
@@ -201,14 +164,12 @@ class MapSurfaceRenderer(
     }
 
     override fun onStop(owner: LifecycleOwner) {
-        //stopGateTicker()
         stopFling()
     }
 
     override fun onDestroy(owner: LifecycleOwner) {
         destroyed = true
         onStateChanged = null
-        //stopGateTicker()
         stopFling()
         tearDownSurface()
         releaseController()
@@ -218,50 +179,7 @@ class MapSurfaceRenderer(
         runOnMain { applyDarkMode() }
     }
 
-    /** A new phone location: move the dot, and keep it in the middle while following it. */
-    /*
-    fun onLocation(location: Location) {
-        runOnMain {
-            val copy = Location(location)
-            lastLocation = copy
-            locationOverlay?.location = copy
-            val map = mapView
-            if (followLocation && map != null) centerOnLocation(map, copy)
-            map?.invalidate()
-
-            // The gate also runs while the browser template is showing (no map surface), so a
-            // moving car switches back to the map even when no surface is attached.
-            if (resumed) {
-                val nowMs = SystemClock.elapsedRealtime()
-                // The tracker sends the last known place straight away; only a fresh fix counts.
-                val ageMs = location.elapsedRealtimeNanos.takeIf { it > 0L }
-                    ?.let { nowMs - it / 1_000_000L }
-                val speed = if (copy.hasSpeed()) copy.speed else null
-                Log.d(TAG, "Fix ${copy.provider} age=${ageMs}ms speed=$speed acc=${copy.accuracy}")
-                if (ageMs != null && ageMs <= ParkedVideoGate.STALE_MS) {
-                    gate.onLocation(copy.latitude, copy.longitude, speed, nowMs)
-                    evaluateGate(nowMs)
-                }
-            }
-        }
-    }
-*/
-
-    /** Centers on the phone's location again and follows it from now on. False when none is known yet. */
-    fun recenter(): Boolean {
-        followLocation = true
-        val map = mapView
-        val location = lastLocation ?: return false
-        if (map != null) {
-            runOnMain {
-                centerOnLocation(map, location)
-                map.invalidate()
-            }
-        }
-        return true
-    }
-
-    /** The driver took hold of the map, so let them look around without the location pulling it back. */
+    /** The driver took hold of the map, so let them look around without it snapping back. */
     fun onUserPan() {
         if (videoShowing) return
         followLocation = false
@@ -288,14 +206,6 @@ class MapSurfaceRenderer(
         val dy = moved.y - focusY
         if (dx != 0 || dy != 0) map.controller.scrollBy(dx, dy)
         map.invalidate()
-    }
-
-    private fun centerOnLocation(map: MapView, location: Location) {
-        if (!centeredOnLocation) {
-            map.controller.setZoom(DEFAULT_ZOOM)
-            centeredOnLocation = true
-        }
-        map.controller.setCenter(GeoPoint(location.latitude, location.longitude))
     }
 
     override fun onSurfaceAvailable(surfaceContainer: SurfaceContainer) {
@@ -415,9 +325,6 @@ class MapSurfaceRenderer(
         this.presentation = presentation
         mapView = map
         configureMap(map, container)
-        val location = LocationOverlay(presentation.context).apply { this.location = lastLocation }
-        locationOverlay = location
-        map.overlays.add(location)
         map.overlays.add(AttributionOverlay(presentation.context) { visibleArea })
 
         presentation.setContentView(root)
@@ -432,8 +339,6 @@ class MapSurfaceRenderer(
         if (resumed) {
             map.onResume()
             mapResumed = true
-            //startGateTicker()
-            //evaluateGate(SystemClock.elapsedRealtime())
         }
         syncVideo()
     }
@@ -451,16 +356,8 @@ class MapSurfaceRenderer(
         val offsetY = if (area != null) area.centerY() - container.height / 2 else 0
         map.setMapCenterOffset(offsetX, offsetY)
 
-        val location = lastLocation
-        if (location != null) {
-            map.controller.setZoom(DEFAULT_ZOOM)
-            map.controller.setCenter(GeoPoint(location.latitude, location.longitude))
-            centeredOnLocation = true
-        } else {
-            map.controller.setZoom(WORLD_ZOOM)
-            map.controller.setCenter(GeoPoint(0.0, 0.0))
-            centeredOnLocation = false
-        }
+        map.controller.setZoom(WORLD_ZOOM)
+        map.controller.setCenter(GeoPoint(0.0, 0.0))
     }
 
     private fun applyDarkMode() {
@@ -502,7 +399,6 @@ class MapSurfaceRenderer(
         playerView = null
         val map = mapView
         mapView = null
-        locationOverlay = null
         if (map != null && mapResumed) safely { map.onPause() }
         mapResumed = false
         val dialog = presentation
@@ -513,98 +409,10 @@ class MapSurfaceRenderer(
         virtualDisplay = null
     }
 
-/*
-    private fun startGateTicker() {
-        if (gateTickerRunning || destroyed) return
-        gateTickerRunning = true
-        mainHandler.removeCallbacks(gateTick)
-        mainHandler.post(gateTick)
-    }
-
-    private fun stopGateTicker() {
-        if (!gateTickerRunning) return
-        gateTickerRunning = false
-        mainHandler.removeCallbacks(gateTick)
-    }
-*/
-/*
-    /** Re-checks whether the car is parked; called on every fix and by the ticker. */
-    private fun evaluateGate(nowMs: Long) {
-        if (destroyed || !resumed) {
-            val changed = parked
-            parked = false
-            syncVideo()
-            if (changed) notifyStateChanged()
-            return
-        }
-        val hasPermission = true //carContext.hasLocationPermission()
-        val parkedNow = true //gate.isParked(nowMs, hasPermission)
-        val wasChecking = checkingAtStartup
-        //if (parkedNow || gate.motionDetected || !hasPermission || nowMs >= startupDeadline) {
-        //    checkingAtStartup = false
-        //}
-        val wasParked = parked
-        if (parkedNow != parked) Log.i(TAG, "Parked for video: $parkedNow")
-        parked = parkedNow
-        if (parkedNow) {
-            if (!wasParked) controllerUnavailable = false
-            ensureController()
-            if (!wasParked && pausedByGate) {
-                pausedByGate = false
-                val player = controller
-                if (player != null && player.currentMediaItem != null && player.playerError == null &&
-                    player.playbackState != Player.STATE_ENDED && !player.isPlaying
-                ) {
-                    player.play()
-                }
-            }
-        } else if (wasParked) {
-            // The car moved, or where it is can no longer be trusted: stop the film and show the map.
-            pauseForGate()
-        }
-        syncVideo()
-        if (parkedNow != wasParked || checkingAtStartup != wasChecking) notifyStateChanged()
-    }
-
-    /**
-     * Pauses whatever is playing (or about to play) because the parked gate failed, and remembers
-     * to pick it up again once the car is safely parked. Nothing is paused if it was already still.
-     */
-    private fun pauseForGate() {
-        val player = controller
-        if (player == null) {
-            if (pendingPlay != null || startingPlayback) {
-                pendingPlay = null
-                selectionInFlight = false
-                startingPlayback = false
-                pausedByGate = false
-                notifyStateChanged()
-            }
-            return
-        }
-        val selectionPending = startingPlayback || selectionInFlight || pendingPlay != null
-        val hasMedia = player.currentMediaItem != null
-        if (!selectionPending && player.playerError != null) return
-        if (!selectionPending && !hasMedia) return
-        if (!selectionPending && player.playbackState == Player.STATE_ENDED) return
-        val wantsToPlay = player.playWhenReady || player.isPlaying
-        if (!selectionPending && !wantsToPlay) return
-        // Pause even while the chosen item is still being looked up: the pending play is cancelled
-        // (or, if it already reached the player, held paused) instead of starting as the car moves.
-        try {
-            player.pause()
-        } catch (_: RuntimeException) {
-            // The player went away first; there is nothing left to pause.
-        }
-        pausedByGate = true
-        CarToast.makeText(carContext, R.string.map_video_paused, CarToast.LENGTH_LONG).show()
-    }
-*/
-    /** Asks the player to start [itemId] from [server]. Only while parked; works before the service connects. */
+    /** Asks the player to start [itemId] from [server]; works before the service connects. */
     fun startPlayback(server: String, itemId: String) {
-        if (destroyed || !parked || startingPlayback) return
+        if (destroyed || startingPlayback) return
         playbackError = null
-        pausedByGate = false
         pendingPlay = server to itemId
         selectionInFlight = false
         startingPlayback = true
@@ -618,14 +426,6 @@ class MapSurfaceRenderer(
         val target = pendingPlay ?: return
         val player = controller ?: return
         pendingPlay = null
-        if (!parked) {
-            // The car moved before the player was ready: do not start the film.
-            selectionInFlight = false
-            startingPlayback = false
-            pausedByGate = false
-            notifyStateChanged()
-            return
-        }
         try {
             val extras = Bundle().apply { putString(CustomAutoService.SERVER, target.first) }
             selectionInFlight = true
@@ -713,7 +513,6 @@ class MapSurfaceRenderer(
         startingPlayback = false
         selectionInFlight = false
         pendingPlay = null
-        pausedByGate = false
         if (failedSelection) {
             try {
                 player?.clearMediaItems()
@@ -737,11 +536,6 @@ class MapSurfaceRenderer(
                 selectionInFlight = false
                 startingPlayback = false
             }
-            // A play that raced a gate failure must not start once the item arrives.
-            val player = controller
-            if (pausedByGate && resumed && !parked && player != null && mediaItem != null) {
-                safely { player.pause() }
-            }
             notifyStateChanged()
             syncVideo()
         }
@@ -757,28 +551,17 @@ class MapSurfaceRenderer(
             syncVideo()
         }
 
-        override fun onIsPlayingChanged(isPlaying: Boolean) = runOnMain {
-            if (!isPlaying) return@runOnMain
-            if (resumed && !parked && (pausedByGate || selectionInFlight || startingPlayback)) {
-                // Woke up after the gate had already closed: stop it again, keep the resume wish.
-                safely { controller?.pause() }
-                pausedByGate = true
-            } else {
-                pausedByGate = false
-            }
-        }
-
         override fun onPlayerError(error: PlaybackException) = runOnMain {
             failPlayback(error.localizedMessage ?: error.errorCodeName, controller)
         }
     }
 
-    /** Shows the film over the map only while parked, connected and playing something with video. */
+    /** Shows the film over the map while connected and playing something with video. */
     private fun syncVideo() {
         val player = controller
         val view = playerView
         val map = mapView
-        val show = parked && resumed && !destroyed &&
+        val show = resumed && !destroyed &&
             player != null && view != null && map != null && hasVideo(player)
         if (show) {
             stopFling()
@@ -845,41 +628,9 @@ class MapSurfaceRenderer(
         const val TAG = "MapSurface"
         const val DISPLAY_NAME = "CarMap"
         const val FRAME_MS = 16L
-        const val GATE_TICK_MS = 500L
-        const val DEFAULT_ZOOM = 15.0
         const val WORLD_ZOOM = 2.0
         val DARK_BACKGROUND = Color.rgb(0x12, 0x12, 0x12)
         val LIGHT_BACKGROUND = Color.rgb(0xE9, 0xE5, 0xDC)
-    }
-}
-
-/** The blue "you are here" dot, drawn over the map without needing a bitmap icon. */
-private class LocationOverlay(context: Context) : Overlay() {
-    private val density = context.resources.displayMetrics.density
-    private val accuracyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x332F7DF6 }
-    private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x55000000 }
-    private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF2F7DF6.toInt() }
-    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
-        style = Paint.Style.STROKE
-        strokeWidth = 3f * density
-    }
-
-    var location: Location? = null
-
-    override fun draw(canvas: Canvas, projection: Projection) {
-        val location = location ?: return
-        val point = projection.toPixels(GeoPoint(location.latitude, location.longitude), null)
-        val x = point.x.toFloat()
-        val y = point.y.toFloat()
-        if (location.hasAccuracy() && location.accuracy > 0f) {
-            val limit = canvas.width.coerceAtLeast(canvas.height) * 0.5f
-            val accuracy = projection.metersToPixels(location.accuracy).coerceAtMost(limit)
-            if (accuracy.isFinite() && accuracy > 0f) canvas.drawCircle(x, y, accuracy, accuracyPaint)
-        }
-        canvas.drawCircle(x, y, 11f * density, shadowPaint)
-        canvas.drawCircle(x, y, 8.5f * density, ringPaint)
-        canvas.drawCircle(x, y, 5.5f * density, dotPaint)
     }
 }
 
@@ -921,15 +672,4 @@ internal object MapMath {
 
     fun clampZoom(current: Double, delta: Double, min: Double, max: Double): Double =
         (current + delta).coerceIn(min, max)
-
-    /** Great-circle distance in meters, for working out speed when a provider gives no speed. */
-    fun distanceMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
-        val dLat = Math.toRadians(lat2 - lat1)
-        val dLon = Math.toRadians(lon2 - lon1)
-        val a = sin(dLat / 2).pow(2) +
-            cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) * sin(dLon / 2).pow(2)
-        return 2 * EARTH_RADIUS_METERS * asin(sqrt(a.coerceIn(0.0, 1.0)))
-    }
-
-    private const val EARTH_RADIUS_METERS = 6_371_000.0
 }
