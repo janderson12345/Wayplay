@@ -33,7 +33,7 @@ android {
 dependencies {
 	implementation("androidx.car.app:app:1.8.0")
 	implementation("androidx.car.app:app-projected:1.8.0")
-    implementation("androidx.core:core-ktx:1.17.0")
+    implementation("androidx.core:core-ktx:1.20.0")
     implementation("androidx.media3:media3-exoplayer:1.11.2")
     implementation("androidx.media3:media3-datasource-okhttp:1.11.2")   // so the sign-in can stay behind on a redirect
     implementation("androidx.media3:media3-exoplayer-hls:1.11.2")   // what the server converts comes this way
@@ -44,7 +44,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     constraints {
         // (Media3 asks for an older one, with CVE-2026-102554.)
-        implementation("com.google.guava:guava:33.7.2-android")
+        implementation("com.google.guava:guava:33.8.0-android")
     }
 
     testImplementation("junit:junit:4.13.2")
