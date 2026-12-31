@@ -1,0 +1,71 @@
+name: CodeQL
+
+# GitHub's own setup for this (Settings, Advanced Security) must be off: it refuses these results while it is on.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 9 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: true
+
+# (Actions pinned to the commit of their release, as in ci.yml.)
+jobs:
+  actions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: actions
+          build-mode: none
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: /language:actions
+
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    env:
+      # CodeQL 2.27.7 reads Kotlin up to 2.4.2x, and the app uses a newer one. Only this scan compiles with the
+      # older: the app is built with its own. Take this and its step out once CodeQL lists the app's version:
+      # https://codeql.github.com/docs/codeql-overview/supported-languages-and-frameworks/
+      SCAN_KOTLIN: "2.4.21"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: echo "621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8  gradle/wrapper/gradle-wrapper.jar" | sha256sum --check
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Use a Kotlin that CodeQL can read
+        run: |
+          sed -i -E "s/(id\(\"org\.jetbrains\.kotlin\.android\"\) version )\"[^\"]+\"/\1\"$SCAN_KOTLIN\"/" build.gradle.kts
+          grep -F "id(\"org.jetbrains.kotlin.android\") version \"$SCAN_KOTLIN\"" build.gradle.kts
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: java-kotlin
+          build-mode: manual
+      # (CodeQL watches the compiler, so everything has to be compiled here, not taken from a cache.)
+      - run: ./gradlew --no-daemon --no-build-cache --console=plain :app:compileDebugKotlin :app:compileDebugJavaWithJavac
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: /language:java-kotlin
