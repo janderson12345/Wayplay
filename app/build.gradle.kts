@@ -33,7 +33,7 @@ android {
 dependencies {
 	implementation("androidx.car.app:app:1.8.0")
 	implementation("androidx.car.app:app-projected:1.8.0")
-    implementation("androidx.core:core-ktx:1.17.0")
+    implementation("androidx.core:core-ktx:1.18.0")
     implementation("androidx.media3:media3-exoplayer:1.11.2")
     implementation("androidx.media3:media3-datasource-okhttp:1.11.2")   // so the sign-in can stay behind on a redirect
     implementation("androidx.media3:media3-exoplayer-hls:1.11.2")   // what the server converts comes this way
